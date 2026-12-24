@@ -1,0 +1,8 @@
+{
+  "name": "@moba/server",
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/index.ts" },
+  "dependencies": { "@moba/shared": "*", "colyseus": "^0.18.0" },
+  "devDependencies": { "tsx": "^4.0.0" }
+}
