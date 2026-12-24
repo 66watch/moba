@@ -1,7 +1,7 @@
 /**
- * Назначение: Точка входа клиента — сеть, рендер, управление, HUD.
+ * Назначение: Точка входа клиента — сеть, рендер, управление, HUD, магазин.
  * Экспорты: нет (запуск приложения).
- * Зависимости: ./net/*, ./render/*, ./input/controls, ./ui/hud, @moba/shared.
+ * Зависимости: ./net/*, ./render/*, ./input/controls, ./ui/*, @moba/shared.
  */
 
 import { bindControls } from "./input/controls";
@@ -14,6 +14,7 @@ import { createAttackFx, createCastFx, createClickMarker } from "./render/fx";
 import { createMap } from "./render/mapView";
 import { createUnitView } from "./render/unitView";
 import { createHud } from "./ui/hud";
+import { createShop } from "./ui/shop";
 
 async function start() {
   const room = await joinGame();
@@ -25,6 +26,10 @@ async function start() {
   const attackFx = createAttackFx();
   const castFx = createCastFx();
   const hud = createHud();
+  const shop = createShop({
+    onBuy: (itemId) => room.send("buy", { itemId }),
+    onBuyback: () => room.send("buyback"),
+  });
 
   const { order, setTargets } = bindControls(
     renderer.domElement,
@@ -98,16 +103,13 @@ async function start() {
 
     setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
 
-    // HUD
     const me = room.state.units?.get(room.sessionId) ?? null;
     const heroId = (me?.heroId as "warrior" | "mage") ?? "warrior";
     const winner = room.state.phase === "ended" ? (room.state.winner as 0 | 1) : null;
-    hud.update({
-      timeSec: (performance.now() - startTime) / 1000,
-      me,
-      heroId,
-      winner,
-    });
+    const timeSec = (performance.now() - startTime) / 1000;
+
+    hud.update({ timeSec, me, heroId, winner });
+    shop.update({ me, timeSec });
 
     updateCamera(dt, mine);
     marker.update(dt);

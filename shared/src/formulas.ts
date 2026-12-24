@@ -1,6 +1,7 @@
 /**
- * Назначение: Формулы боя, реген, респавн, золото и опыт.
- * Экспорты: applyArmor, regen, canCast, RESPAWN_SEC, goldForKill, xpForKill, xpForLevel.
+ * Назначение: Формулы боя, реген, респавн (по уровню), золото, опыт, байбек.
+ * Экспорты: applyArmor, regen, canCast, RESPAWN_SEC, goldForKill, xpForKill, xpForLevel,
+ *           respawnTimeForLevel, buybackCost, BUYBACK_PENALTY_SEC, BUYBACK_COOLDOWN_SEC.
  * Зависимости: нет.
  */
 
@@ -14,7 +15,30 @@ export const regen = (value: number, max: number, perSec: number, dt: number): n
 
 export const canCast = (mana: number, cost: number): boolean => mana >= cost;
 
-export const RESPAWN_SEC = 8;
+/** Больше не используется для героев (респавн по уровню), оставлен для совместимости. */
+export const RESPAWN_SEC = 15;
+
+/** Таблица времени респавна по уровню (как в Dota 2). */
+const RESPAWN_TABLE = [
+  0, 12, 15, 18, 21, 24, 26, 28, 30, 32, 34, 36, 44, 46, 48, 50, 52, 54, 65, 70, 75, 80, 85, 90, 95, 100,
+];
+
+/** Время респавна по уровню героя (12с на 1 ур., 100с на 25+ ур.). */
+export function respawnTimeForLevel(level: number): number {
+  const lvl = Math.max(1, Math.min(25, Math.floor(level)));
+  return RESPAWN_TABLE[lvl];
+}
+
+/** Штраф к следующему респавну после байбека. */
+export const BUYBACK_PENALTY_SEC = 25;
+
+/** Кулдаун байбека. */
+export const BUYBACK_COOLDOWN_SEC = 480;
+
+/** Стоимость байбека: floor(200 + NetWorth / 13). */
+export function buybackCost(netWorth: number): number {
+  return Math.floor(200 + netWorth / 13);
+}
 
 /** Сколько золота даёт убийство */
 export function goldForKill(kind: string): number {

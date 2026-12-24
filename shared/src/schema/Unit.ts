@@ -27,5 +27,14 @@ export const Unit = schema({
   gold: t.float32().default(0),
   xp: t.float32().default(0),
   level: t.uint8().default(1),
+  // Бонусы от предметов
+  bonusDamage: t.float32().default(0),
+  bonusArmor: t.float32().default(0),
+  bonusMoveSpeed: t.float32().default(0),
+  items: t.string().default(""),
+  // Байбек
+  buybackPenalty: t.uint8().default(0), // +25 к следующему респавну
+  buybackCd: t.float32().default(0), // кулдаун байбека
+  netWorth: t.float32().default(0), // золото + стоимость предметов
 }, "Unit");
 export type Unit = SchemaType<typeof Unit>;

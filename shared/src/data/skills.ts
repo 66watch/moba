@@ -18,8 +18,8 @@ export interface Skill {
   kind: SkillKind;
   damage?: number;
   heal?: number;
-  speed?: number; // для projectile
-  radius?: number; // для aoe/хила
+  speed?: number;
+  radius?: number;
   duration?: number;
 }
 

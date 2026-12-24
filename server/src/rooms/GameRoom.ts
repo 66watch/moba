@@ -1,12 +1,13 @@
 /**
- * Назначение: Комната игры (ввод, тик симуляции, каст скиллов).
+ * Назначение: Комната игры (ввод, тик симуляции, боты, байбек, покупка предметов).
  * Экспорты: GameRoom.
- * Зависимости: colyseus, @moba/shared, World.
+ * Зависимости: colyseus, @moba/shared, World, BotManager.
  */
 
 import { Room, type Client } from "colyseus";
 import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team } from "@moba/shared";
 import { World } from "../sim/World";
+import { BotManager } from "../bots/BotManager";
 
 const MAX_CREDIT = 6;
 
@@ -16,6 +17,7 @@ export class GameRoom extends Room {
   state = new GameState();
   inputs = this.defineInput(MoveInput);
   private world = new World(this.state);
+  private bots = new BotManager(this.world);
   private credit = new Map<string, number>();
 
   onCreate() {
@@ -27,8 +29,18 @@ export class GameRoom extends Room {
       this.world.tryCast(client.sessionId, msg.slot, msg.x!, msg.y!);
     });
 
+    this.onMessage("buyback", (client) => {
+      this.world.tryBuyback(client.sessionId);
+    });
+
+    this.onMessage("buy", (client, msg: { itemId?: string }) => {
+      if (!msg || typeof msg.itemId !== "string") return;
+      this.world.tryBuyItem(client.sessionId, msg.itemId);
+    });
+
     this.setFixedTimestep(({ dt }) => {
       for (const client of this.clients) this.consumeInputs(client.sessionId, dt);
+      this.bots.update(dt);
       this.world.update(dt);
     }, TICK_RATE);
   }
@@ -67,6 +79,10 @@ export class GameRoom extends Room {
     const blue = heroes.filter((u) => u.team === Team.Blue).length;
     const team = blue <= heroes.length - blue ? Team.Blue : Team.Red;
     this.world.addHero(client.sessionId, "warrior", team);
+
+    if (heroes.length === 0) {
+      this.bots.fillTeams();
+    }
   }
 
   onLeave(client: Client) {

@@ -1,5 +1,5 @@
 /**
- * Назначение: Система автоатак.
+ * Назначение: Система автоатак (с учётом бонусов предметов).
  * Экспорты: combatSystem.
  * Зависимости: @moba/shared, ../World, ./targeting.
  */
@@ -31,7 +31,8 @@ export function combatSystem(world: World, dt: number) {
     unit.targetId = pickTarget(world, id, unit, stats.attackRange);
     if (!unit.targetId || cooldown > 0) continue;
 
-    hits.push([unit.targetId, stats.damage, unit.team]);
+    const damage = stats.damage + (unit.bonusDamage ?? 0);
+    hits.push([unit.targetId, damage, unit.team]);
     unit.attackSeq = (unit.attackSeq + 1) % 256;
     world.cooldowns.set(id, stats.cooldown);
   }
@@ -39,7 +40,8 @@ export function combatSystem(world: World, dt: number) {
   for (const [targetId, damage, killerTeam] of hits) {
     const target = world.state.units.get(targetId);
     if (!target || target.hp <= 0) continue;
-    target.hp = Math.max(0, target.hp - applyArmor(damage, statsOf(target.kind, target.heroId).armor));
+    const armor = statsOf(target.kind, target.heroId).armor + (target.bonusArmor ?? 0);
+    target.hp = Math.max(0, target.hp - applyArmor(damage, armor));
     if (target.hp === 0) world.kill(targetId, target, killerTeam);
   }
 }

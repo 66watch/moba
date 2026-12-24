@@ -16,6 +16,7 @@ export function awardKill(world: World, killerTeam: number, victimKind: string) 
   for (const unit of world.state.units.values()) {
     if (unit.kind !== "hero" || unit.team !== killerTeam) continue;
     unit.gold += gold;
+    unit.netWorth += gold;
     addXp(unit, xp);
   }
 }

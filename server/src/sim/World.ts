@@ -5,6 +5,7 @@
  */
 
 import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, type HeroId, type Point } from "@moba/shared";
+import { buybackSystem, tryBuyback } from "./systems/buyback";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
 import { awardKill, economySystem } from "./systems/economy";
@@ -12,6 +13,7 @@ import { movementSystem } from "./systems/movement";
 import { regenSystem } from "./systems/regen";
 import { respawnSystem } from "./systems/respawn";
 import { castSkill, skillsSystem } from "./systems/skills";
+import { tryBuyItem } from "./systems/items";
 
 export interface HeroIntent {
   attackId: string;
@@ -55,7 +57,6 @@ export class World {
     for (const map of [this.moveTargets, this.intents, this.cooldowns, this.respawns]) map.delete(id);
   }
 
-  /** Убийство юнита: награда, респавн или удаление. */
   kill(id: string, unit: Unit, killerTeam?: number) {
     if (killerTeam !== undefined) awardKill(this, killerTeam, unit.kind);
 
@@ -73,6 +74,12 @@ export class World {
     return castSkill(this, id, unit, slot, tx, ty);
   }
 
+  tryBuyback(id: string): boolean {
+    return tryBuyback(this, id);
+  }
+  tryBuyItem(id: string, itemId: string): boolean {
+    return tryBuyItem(this, id, itemId);
+  }
   update(dt: number) {
     if (this.state.phase !== "game") return;
     this.time += dt;
@@ -81,6 +88,7 @@ export class World {
     movementSystem(this, dt);
     combatSystem(this, dt);
     skillsSystem(this, dt);
+    buybackSystem(this, dt);
     economySystem(this, dt);
     regenSystem(this, dt);
   }
