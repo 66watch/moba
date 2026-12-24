@@ -1,20 +1,32 @@
+/**
+ * Назначение: Симуляция мира (юниты, системы).
+ * Экспорты: World, HeroIntent.
+ * Зависимости: @moba/shared, systems/*.
+ */
+
 import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, type HeroId, type Point } from "@moba/shared";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
 import { movementSystem } from "./systems/movement";
 import { regenSystem } from "./systems/regen";
 import { respawnSystem } from "./systems/respawn";
+import { castSkill, skillsSystem } from "./systems/skills";
 
-export interface HeroIntent { attackId: string; moved: boolean }
+export interface HeroIntent {
+  attackId: string;
+  moved: boolean;
+  cast?: number;
+  castX?: number;
+  castY?: number;
+}
 
 /** Симуляция. Не знает о сети: меняет только GameState. */
 export class World {
   time = 0;
-  /** Приказы движения для ботов (серверные данные) */
   readonly moveTargets = new Map<string, Point>();
   readonly intents = new Map<string, HeroIntent>();
   readonly cooldowns = new Map<string, number>();
-  readonly respawns = new Map<string, number>(); // id -> время возрождения
+  readonly respawns = new Map<string, number>();
 
   constructor(readonly state: GameState) {
     for (const s of STRUCTURES) {
@@ -42,7 +54,6 @@ export class World {
     for (const map of [this.moveTargets, this.intents, this.cooldowns, this.respawns]) map.delete(id);
   }
 
-  /** Герой ждёт респавна, крип и постройка удаляются */
   kill(id: string, unit: Unit) {
     if (unit.kind === "hero") return respawnSystem.die(this, id, unit);
     if (unit.kind === "crystal") {
@@ -52,6 +63,13 @@ export class World {
     this.removeUnit(id);
   }
 
+  /** Применить каст скилла от игрока. */
+  tryCast(id: string, slot: number, tx: number, ty: number): boolean {
+    const unit = this.state.units.get(id);
+    if (!unit) return false;
+    return castSkill(this, id, unit, slot, tx, ty);
+  }
+
   update(dt: number) {
     if (this.state.phase !== "game") return;
     this.time += dt;
@@ -59,6 +77,7 @@ export class World {
     creepSystem(this, dt);
     movementSystem(this, dt);
     combatSystem(this, dt);
+    skillsSystem(this, dt);
     regenSystem(this, dt);
   }
 }

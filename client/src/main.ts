@@ -1,14 +1,19 @@
+/**
+ * Назначение: Точка входа клиента — сеть, рендер, управление, HUD.
+ * Экспорты: нет (запуск приложения).
+ * Зависимости: ./net/*, ./render/*, ./input/controls, ./ui/hud, @moba/shared.
+ */
+
 import { bindControls } from "./input/controls";
 import { joinGame } from "./net/connection";
 import { createInterpolation } from "./net/interpolation";
 import { createPrediction } from "./net/prediction";
 import { createApp } from "./render/app";
 import { createCamera } from "./render/camera";
-import { createAttackFx, createClickMarker } from "./render/fx";
+import { createAttackFx, createCastFx, createClickMarker } from "./render/fx";
 import { createMap } from "./render/mapView";
 import { createUnitView } from "./render/unitView";
-
-const status = document.querySelector<HTMLDivElement>("#status")!;
+import { createHud } from "./ui/hud";
 
 async function start() {
   const room = await joinGame();
@@ -18,20 +23,29 @@ async function start() {
   const prediction = createPrediction(room, interp);
   const marker = createClickMarker();
   const attackFx = createAttackFx();
-  const { order, setTargets } = bindControls(renderer.domElement, camera, marker.show);
+  const castFx = createCastFx();
+  const hud = createHud();
+
+  const { order, setTargets } = bindControls(
+    renderer.domElement,
+    camera,
+    marker.show,
+    (slot, p) => room.send("cast", { slot, x: p.x, y: p.y }),
+  );
   const views = new Map<string, ReturnType<typeof createUnitView>>();
   const lastSeq = new Map<string, number>();
+  const lastCastSeq = new Map<string, number>();
 
-  scene.add(createMap(), marker.mesh, attackFx.group);
+  scene.add(createMap(), marker.mesh, attackFx.group, castFx.group);
   resize(renderer);
   addEventListener("resize", () => resize(renderer));
-  status.textContent = "ПКМ / ЛКМ — идти или атаковать, S — стоп, Y — камера, Space — к герою";
 
+  const startTime = performance.now();
   let last = 0;
+
   renderer.setAnimationLoop((time) => {
     const dt = Math.min((time - last) / 1000, 0.1);
     last = time;
-    // порядок важен: tick -> отправка ввода -> чтение позиций
     prediction.update(interp.tick(time), order);
     const mine = prediction.position();
 
@@ -57,6 +71,23 @@ async function start() {
           );
         }
       }
+
+      if (unit.kind === "hero" && unit.castSeq !== lastCastSeq.get(id)) {
+        lastCastSeq.set(id, unit.castSeq);
+        const slot = unit.castSlot;
+        const heroId = unit.heroId;
+        const pos = { x: ux, y: uz };
+
+        if (heroId === "warrior") {
+          if (slot === 0) castFx.spawnDash(pos, 0xfbbf24);
+          if (slot === 1) castFx.spawnRing(pos, 0xf97316, 150);
+          if (slot === 2) castFx.spawnRing(pos, 0x22c55e, 120);
+        } else {
+          if (slot === 0) castFx.spawnBall(pos, { x: pos.x + 300, y: pos.y }, 0xf97316);
+          if (slot === 1) castFx.spawnDash(pos, 0x8b5cf6);
+          if (slot === 2) castFx.spawnRing(pos, 0xf43f5e, 180);
+        }
+      }
     });
 
     for (const [id, view] of views) {
@@ -65,15 +96,29 @@ async function start() {
       views.delete(id);
     }
 
-    // Передаём список целей для клика
     setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
+
+    // HUD
+    const me = room.state.units?.get(room.sessionId) ?? null;
+    const heroId = (me?.heroId as "warrior" | "mage") ?? "warrior";
+    const winner = room.state.phase === "ended" ? (room.state.winner as 0 | 1) : null;
+    hud.update({
+      timeSec: (performance.now() - startTime) / 1000,
+      me,
+      heroId,
+      winner,
+    });
 
     updateCamera(dt, mine);
     marker.update(dt);
     attackFx.update(dt);
+    castFx.update(dt);
     lightAt(focus.x, focus.y);
     renderer.render(scene, camera);
   });
 }
 
-start().catch((e: Error) => (status.textContent = `ошибка: ${e.message}`));
+start().catch((e: Error) => {
+  console.error(e);
+  document.body.innerHTML = `<pre style="color:#fff;padding:16px">ошибка: ${e.message}</pre>`;
+});

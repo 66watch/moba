@@ -1,5 +1,5 @@
 /**
- * Назначение: Комната игры (лобби, ввод игроков, тик симуляции).
+ * Назначение: Комната игры (ввод, тик симуляции, каст скиллов).
  * Экспорты: GameRoom.
  * Зависимости: colyseus, @moba/shared, World.
  */
@@ -8,7 +8,7 @@ import { Room, type Client } from "colyseus";
 import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team } from "@moba/shared";
 import { World } from "../sim/World";
 
-const MAX_CREDIT = 6; // сколько кадров ввода можно «догнать» после лага
+const MAX_CREDIT = 6;
 
 export class GameRoom extends Room {
   maxClients = MAX_PLAYERS;
@@ -16,11 +16,16 @@ export class GameRoom extends Room {
   state = new GameState();
   inputs = this.defineInput(MoveInput);
   private world = new World(this.state);
-  /** Защита от speedhack */
   private credit = new Map<string, number>();
 
   onCreate() {
     this.state.phase = "game";
+
+    this.onMessage("cast", (client, msg: { slot?: number; x?: number; y?: number }) => {
+      if (!msg || typeof msg.slot !== "number") return;
+      if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+      this.world.tryCast(client.sessionId, msg.slot, msg.x!, msg.y!);
+    });
 
     this.setFixedTimestep(({ dt }) => {
       for (const client of this.clients) this.consumeInputs(client.sessionId, dt);
@@ -39,7 +44,6 @@ export class GameRoom extends Room {
       credit--;
       if (unit.hp <= 0) continue;
 
-      // Если есть приказ атаки и цель жива — идём к цели
       let targetX = cmd.x;
       let targetY = cmd.y;
       if (cmd.attackId) {

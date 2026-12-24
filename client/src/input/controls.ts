@@ -1,5 +1,5 @@
 /**
- * Назначение: Обработка управления игроком (ПКМ — идти/атаковать, ЛКМ — идти/атаковать, S — стоп).
+ * Назначение: Управление игроком (ПКМ/ЛКМ — идти/атаковать, Q/W/E — скиллы, S — стоп).
  * Экспорты: bindControls.
  * Зависимости: three, @moba/shared.
  */
@@ -7,23 +7,24 @@
 import * as THREE from "three";
 import type { MoveCommand, Point } from "@moba/shared";
 
-/** ПКМ — идти или атаковать, ЛКМ — идти или атаковать, S — стоп. */
 export function bindControls(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   onClick: (p: Point) => void,
+  onCast?: (slot: number, p: Point) => void,
 ) {
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
-  const order: MoveCommand = { active: false, x: 0, y: 0, attackId: "" };
+  const order: MoveCommand = { active: false, x: 0, y: 0, attackId: "", cast: -1 };
   let targets: { id: string; mesh: THREE.Object3D }[] = [];
+  let mouseX = 0;
+  let mouseY = 0;
 
   const setTargets = (list: { id: string; mesh: THREE.Object3D }[]) => {
     targets = list;
   };
 
-  /** Ищет врага под курсором. Возвращает id или пустую строку. */
   const pickTarget = (clientX: number, clientY: number): string => {
     const ndc = new THREE.Vector2(
       (clientX / innerWidth) * 2 - 1,
@@ -42,7 +43,6 @@ export function bindControls(
     return "";
   };
 
-  /** Ищет точку на земле под курсором. */
   const pickGround = (clientX: number, clientY: number): Point | null => {
     const ndc = new THREE.Vector2(
       (clientX / innerWidth) * 2 - 1,
@@ -55,11 +55,9 @@ export function bindControls(
     return null;
   };
 
-  /** Общая обработка клика (и для ПКМ, и для ЛКМ). */
   const handleClick = (clientX: number, clientY: number, isRight: boolean) => {
     const targetId = pickTarget(clientX, clientY);
     if (targetId) {
-      // Клик по врагу — приказ атаки (герой сам подойдёт и ударит)
       Object.assign(order, { active: true, attackId: targetId });
       return;
     }
@@ -67,7 +65,6 @@ export function bindControls(
     const point = pickGround(clientX, clientY);
     if (!point) return;
 
-    // Клик по земле — приказ идти
     Object.assign(order, { active: true, x: point.x, y: point.y, attackId: "" });
     if (isRight) onClick(point);
   };
@@ -83,10 +80,28 @@ export function bindControls(
     }
   });
 
+  canvas.addEventListener("mousemove", (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  });
+
   addEventListener("keydown", (e) => {
     if (e.code === "KeyS") {
       order.active = false;
       order.attackId = "";
+      return;
+    }
+
+    let slot = -1;
+    if (e.code === "KeyQ") slot = 0;
+    else if (e.code === "KeyW") slot = 1;
+    else if (e.code === "KeyE") slot = 2;
+
+    if (slot >= 0 && onCast) {
+      const point = pickGround(mouseX, mouseY);
+      if (point) {
+        onCast(slot, point);
+      }
     }
   });
 

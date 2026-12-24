@@ -1,9 +1,21 @@
+/**
+ * Назначение: Общий код применения ввода (сервер + client prediction).
+ * Экспорты: MoveCommand, applyMoveInput.
+ * Зависимости: ./data/map, ./data/heroes, ./movement, ./types.
+ */
+
 import type { Circle, Point } from "./data/map";
 import { HEROES } from "./data/heroes";
 import { stepMovement } from "./movement";
 import type { HeroId } from "./types";
 
-export interface MoveCommand extends Point { active: boolean; attackId?: string }
+export interface MoveCommand extends Point {
+  active: boolean;
+  attackId?: string;
+  cast?: number; // 0 Q, 1 W, 2 E, -1/undefined нет
+  castX?: number;
+  castY?: number;
+}
 
 /** Применяет кадр ввода к герою. Один код на сервере и в prediction. */
 export function applyMoveInput(

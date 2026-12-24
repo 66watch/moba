@@ -9,3 +9,4 @@ export * from "./input";
 export * from "./schema/Unit";
 export * from "./schema/GameState";
 export * from "./schema/MoveInput";
+export * from "./data/skills";
