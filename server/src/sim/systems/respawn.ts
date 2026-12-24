@@ -1,3 +1,9 @@
+/**
+ * Назначение: Система смерти и респавна героев.
+ * Экспорты: respawnSystem.
+ * Зависимости: @moba/shared, ../World.
+ */
+
 import { RESPAWN_SEC, SPAWNS, type Team, type Unit } from "@moba/shared";
 import type { World } from "../World";
 

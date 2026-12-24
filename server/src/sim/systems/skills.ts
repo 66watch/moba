@@ -11,13 +11,11 @@ import {
   statsOf,
   type HeroId,
   type Skill,
-  type Team,
   type Unit,
 } from "@moba/shared";
 import type { World } from "../World";
-import { canAttack, findTarget } from "./targeting";
+import { canAttack } from "./targeting";
 
-/** Тик кулдаунов для всех юнитов. */
 export function skillsSystem(world: World, dt: number) {
   for (const unit of world.state.units.values()) {
     if (unit.qCd > 0) unit.qCd = Math.max(0, unit.qCd - dt);
@@ -26,7 +24,6 @@ export function skillsSystem(world: World, dt: number) {
   }
 }
 
-/** Кулдаун по слоту. */
 const getCd = (unit: Unit, slot: number): number =>
   slot === 0 ? unit.qCd : slot === 1 ? unit.wCd : unit.eCd;
 
@@ -36,7 +33,6 @@ const setCd = (unit: Unit, slot: number, value: number) => {
   else unit.eCd = value;
 };
 
-/** Пытается применить скилл. Возвращает true, если каст прошёл. */
 export function castSkill(world: World, id: string, unit: Unit, slot: number, tx: number, ty: number): boolean {
   if (unit.kind !== "hero" || unit.hp <= 0) return false;
   const skills = SKILLS[unit.heroId as HeroId];
@@ -46,7 +42,6 @@ export function castSkill(world: World, id: string, unit: Unit, slot: number, tx
   if (getCd(unit, slot) > 0) return false;
   if (!canCast(unit.mana, skill.manaCost)) return false;
 
-  // Списываем ману и ставим кулдаун
   unit.mana -= skill.manaCost;
   setCd(unit, slot, skill.cooldown);
   unit.castSlot = slot;
@@ -56,7 +51,6 @@ export function castSkill(world: World, id: string, unit: Unit, slot: number, tx
   return true;
 }
 
-/** Применение эффекта скилла. */
 function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: number, ty: number) {
   switch (skill.kind) {
     case "heal": {
@@ -66,7 +60,6 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
     }
 
     case "dash": {
-      // Рывок в сторону цели (или к цели, если это warrior_q)
       let gx = tx;
       let gy = ty;
       if (skill.id === "warrior_q" && unit.targetId) {
@@ -85,7 +78,6 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
         unit.y += (dy / dist) * move;
       }
 
-      // Урон при столкновении (warrior_q)
       if (skill.damage && skill.damage > 0) {
         for (const [tid, t] of world.state.units) {
           if (!canAttack(world, unit, tid, t)) continue;
@@ -93,7 +85,7 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
           if (d <= 80) {
             const dmg = applyArmor(skill.damage, statsOf(t.kind, t.heroId).armor);
             t.hp = Math.max(0, t.hp - dmg);
-            if (t.hp === 0) world.kill(tid, t);
+            if (t.hp === 0) world.kill(tid, t, unit.team);
           }
         }
       }
@@ -112,14 +104,13 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
         if (d <= radius) {
           const dmg = applyArmor(damage, statsOf(t.kind, t.heroId).armor);
           t.hp = Math.max(0, t.hp - dmg);
-          if (t.hp === 0) world.kill(tid, t);
+          if (t.hp === 0) world.kill(tid, t, unit.team);
         }
       }
       break;
     }
 
     case "projectile": {
-      // Снаряд летит мгновенно по направлению (для MVP)
       const dx = tx - unit.x;
       const dy = ty - unit.y;
       const dist = Math.hypot(dx, dy);
@@ -129,7 +120,6 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
       const ny = dy / dist;
       const maxDist = skill.range;
 
-      // Ищем первого врага на линии
       let bestT: Unit | null = null;
       let bestD = maxDist;
 
@@ -151,7 +141,7 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
         bestT.hp = Math.max(0, bestT.hp - dmg);
         if (bestT.hp === 0) {
           const tid = [...world.state.units.entries()].find(([, u]) => u === bestT)?.[0];
-          if (tid) world.kill(tid, bestT);
+          if (tid) world.kill(tid, bestT, unit.team);
         }
       }
       break;

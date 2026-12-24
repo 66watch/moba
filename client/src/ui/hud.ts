@@ -1,5 +1,5 @@
 /**
- * Назначение: HUD интерфейс игрока.
+ * Назначение: HUD интерфейс игрока (HP/мана, скиллы, таймер, золото и уровень).
  * Экспорты: createHud.
  * Зависимости: @moba/shared.
  */
@@ -86,10 +86,17 @@ const style = `
 }
 
 .hud-hero-name {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
   font-size: 19px;
   font-weight: bold;
   color: #f8fafc;
+}
+
+.hud-hero-gold {
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #facc15;
 }
 
 .hud-bar {
@@ -249,23 +256,24 @@ export function createHud(options: HudOptions = {}) {
   const root = document.createElement("div");
   root.className = "moba-hud";
 
-  // Таймер.
   const timer = document.createElement("div");
   timer.className = "hud-timer";
   timer.textContent = "00:00";
 
-  // Кнопка выхода.
   const exitButton = document.createElement("button");
   exitButton.className = "hud-exit";
   exitButton.textContent = "Выйти";
   exitButton.onclick = () => options.onExit?.();
 
-  // Панель героя.
   const player = document.createElement("div");
   player.className = "hud-player";
 
   const heroName = document.createElement("div");
   heroName.className = "hud-hero-name";
+
+  const heroGold = document.createElement("div");
+  heroGold.className = "hud-hero-gold";
+  heroGold.textContent = "Ур. 1 • 0 золота";
 
   const hpBar = document.createElement("div");
   hpBar.className = "hud-bar";
@@ -293,9 +301,8 @@ export function createHud(options: HudOptions = {}) {
   respawn.className = "hud-respawn";
   respawn.style.display = "none";
 
-  player.append(heroName, hpBar, manaBar, respawn);
+  player.append(heroName, heroGold, hpBar, manaBar, respawn);
 
-  // Панель способностей.
   const skillsPanel = document.createElement("div");
   skillsPanel.className = "hud-skills";
 
@@ -323,33 +330,22 @@ export function createHud(options: HudOptions = {}) {
     return { element, name, cost, cooldown };
   });
 
-  // Баннер результата.
   const winnerBanner = document.createElement("div");
   winnerBanner.className = "hud-winner";
   winnerBanner.style.display = "none";
 
-  root.append(
-    timer,
-    exitButton,
-    player,
-    skillsPanel,
-    winnerBanner,
-  );
-
+  root.append(timer, exitButton, player, skillsPanel, winnerBanner);
   document.body.appendChild(root);
 
   function update(state: HudState) {
     const { me, heroId } = state;
 
-    // Таймер матча.
     const seconds = Math.max(0, Math.floor(state.timeSec));
     const minutes = Math.floor(seconds / 60);
     const remainder = seconds % 60;
-
     timer.textContent =
       `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 
-    // Имя героя.
     heroName.textContent = HERO_NAMES[heroId];
 
     if (!me) {
@@ -357,6 +353,7 @@ export function createHud(options: HudOptions = {}) {
       manaFill.style.width = "0%";
       hpText.textContent = "0 / 0";
       manaText.textContent = "0 / 0";
+      heroGold.textContent = "Ур. 1 • 0 золота";
       respawn.style.display = "none";
       skillsPanel.style.opacity = "0.5";
 
@@ -367,7 +364,6 @@ export function createHud(options: HudOptions = {}) {
     } else {
       const dead = me.hp <= 0;
 
-      // Полоски здоровья и маны.
       const hp = Math.max(0, me.hp);
       const maxHp = Math.max(0, me.maxHp);
       const mana = Math.max(0, me.mana);
@@ -375,14 +371,14 @@ export function createHud(options: HudOptions = {}) {
 
       hpFill.style.width =
         `${maxHp > 0 ? Math.min(100, hp / maxHp * 100) : 0}%`;
-
       manaFill.style.width =
         `${maxMana > 0 ? Math.min(100, mana / maxMana * 100) : 0}%`;
 
-      hpText.textContent = `${hp} / ${maxHp}`;
-      manaText.textContent = `${mana} / ${maxMana}`;
+      hpText.textContent = `${Math.round(hp)} / ${Math.round(maxHp)}`;
+      manaText.textContent = `${Math.round(mana)} / ${Math.round(maxMana)}`;
 
-      // Респавн.
+      heroGold.textContent = `Ур. ${me.level} • ${Math.floor(me.gold)} золота`;
+
       respawn.style.display = dead ? "block" : "none";
       respawn.textContent = dead
         ? `Возрождение через ${Math.ceil(Math.max(0, me.respawnIn))} с`
@@ -390,7 +386,6 @@ export function createHud(options: HudOptions = {}) {
 
       skillsPanel.style.opacity = dead ? "0.45" : "1";
 
-      // Обновление способностей.
       const skills = SKILLS[heroId];
       const cooldowns = [me.qCd, me.wCd, me.eCd];
 
@@ -401,10 +396,7 @@ export function createHud(options: HudOptions = {}) {
         element.name.textContent = skill.name;
         element.cost.textContent = `${skill.manaCost} маны`;
 
-        element.element.classList.toggle(
-          "insufficient",
-          mana < skill.manaCost,
-        );
+        element.element.classList.toggle("insufficient", mana < skill.manaCost);
 
         if (cooldownValue > 0) {
           element.cooldown.style.display = "flex";
@@ -416,12 +408,9 @@ export function createHud(options: HudOptions = {}) {
       });
     }
 
-    // Победа или поражение.
     if (state.winner === 0 || state.winner === 1) {
       winnerBanner.style.display = "block";
-
       const won = me?.team === state.winner;
-
       winnerBanner.textContent = won ? "ПОБЕДА!" : "ПОРАЖЕНИЕ";
       winnerBanner.style.color = won ? "#facc15" : "#f87171";
       winnerBanner.style.borderColor = won ? "#facc15" : "#ef4444";

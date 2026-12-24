@@ -17,12 +17,15 @@ export const Unit = schema({
   mana: t.float32(),
   maxMana: t.float32(),
   targetId: t.string().default(""),
-  attackSeq: t.uint8().default(0), // растёт с каждой атакой (для эффектов)
-  respawnIn: t.uint8().default(0), // секунды
+  attackSeq: t.uint8().default(0),
+  respawnIn: t.uint8().default(0),
   qCd: t.float32().default(0),
   wCd: t.float32().default(0),
   eCd: t.float32().default(0),
-  castSeq: t.uint8().default(0), // растёт при касте любого скилла
-  castSlot: t.uint8().default(0), // 0=Q, 1=W, 2=E
+  castSeq: t.uint8().default(0),
+  castSlot: t.uint8().default(0),
+  gold: t.float32().default(0),
+  xp: t.float32().default(0),
+  level: t.uint8().default(1),
 }, "Unit");
 export type Unit = SchemaType<typeof Unit>;

@@ -7,6 +7,7 @@
 import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, type HeroId, type Point } from "@moba/shared";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
+import { awardKill, economySystem } from "./systems/economy";
 import { movementSystem } from "./systems/movement";
 import { regenSystem } from "./systems/regen";
 import { respawnSystem } from "./systems/respawn";
@@ -54,7 +55,10 @@ export class World {
     for (const map of [this.moveTargets, this.intents, this.cooldowns, this.respawns]) map.delete(id);
   }
 
-  kill(id: string, unit: Unit) {
+  /** Убийство юнита: награда, респавн или удаление. */
+  kill(id: string, unit: Unit, killerTeam?: number) {
+    if (killerTeam !== undefined) awardKill(this, killerTeam, unit.kind);
+
     if (unit.kind === "hero") return respawnSystem.die(this, id, unit);
     if (unit.kind === "crystal") {
       this.state.winner = unit.team === Team.Blue ? Team.Red : Team.Blue;
@@ -63,7 +67,6 @@ export class World {
     this.removeUnit(id);
   }
 
-  /** Применить каст скилла от игрока. */
   tryCast(id: string, slot: number, tx: number, ty: number): boolean {
     const unit = this.state.units.get(id);
     if (!unit) return false;
@@ -78,6 +81,7 @@ export class World {
     movementSystem(this, dt);
     combatSystem(this, dt);
     skillsSystem(this, dt);
+    economySystem(this, dt);
     regenSystem(this, dt);
   }
 }
