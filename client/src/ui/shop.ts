@@ -1,5 +1,5 @@
 /**
- * Назначение: Магазин предметов и система байбека.
+ * Назначение: Магазин предметов, улучшения и система байбека.
  * Экспорты: createShop.
  * Зависимости: @moba/shared.
  */
@@ -27,9 +27,7 @@ const style = `
   user-select: none;
 }
 
-.moba-shop-ui * {
-  box-sizing: border-box;
-}
+.moba-shop-ui * { box-sizing: border-box; }
 
 .shop-toggle {
   position: absolute;
@@ -46,9 +44,7 @@ const style = `
   pointer-events: auto;
 }
 
-.shop-toggle:hover {
-  background: #334155;
-}
+.shop-toggle:hover { background: #334155; }
 
 .shop-panel {
   position: absolute;
@@ -103,7 +99,6 @@ const style = `
 }
 
 .shop-item {
-  position: relative;
   padding: 12px;
   margin-bottom: 9px;
   background: #1e293b;
@@ -111,9 +106,7 @@ const style = `
   border-radius: 8px;
 }
 
-.shop-item.unavailable {
-  opacity: .4;
-}
+.shop-item.unavailable { opacity: .4; }
 
 .shop-item-top {
   display: flex;
@@ -132,6 +125,16 @@ const style = `
   font-size: 14px;
   font-weight: bold;
   white-space: nowrap;
+}
+
+.shop-tier {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #475569;
+  color: #e2e8f0;
+  font-size: 10px;
 }
 
 .shop-item-description {
@@ -154,7 +157,7 @@ const style = `
 }
 
 .shop-buy {
-  padding: 7px 17px;
+  padding: 7px 12px;
   color: #111827;
   background: #facc15;
   border: none;
@@ -163,9 +166,7 @@ const style = `
   cursor: pointer;
 }
 
-.shop-buy:hover:not(:disabled) {
-  background: #fde047;
-}
+.shop-buy:hover:not(:disabled) { background: #fde047; }
 
 .shop-buy:disabled {
   background: #475569;
@@ -199,9 +200,7 @@ const style = `
   white-space: nowrap;
 }
 
-.shop-buyback:hover:not(:disabled) {
-  background: #fde047;
-}
+.shop-buyback:hover:not(:disabled) { background: #fde047; }
 
 .shop-buyback:disabled {
   background: #475569;
@@ -223,9 +222,7 @@ const style = `
     bottom: 12px;
   }
 
-  .shop-buyback {
-    bottom: 110px;
-  }
+  .shop-buyback { bottom: 110px; }
 }
 `;
 
@@ -238,18 +235,12 @@ export function createShop(options: ShopOptions) {
   root.className = "moba-shop-ui";
 
   let isOpen = false;
-  let currentState: ShopState = {
-    me: null,
-    timeSec: 0,
-  };
+  let currentState: ShopState = { me: null, timeSec: 0 };
 
-  // Кнопка открытия магазина.
   const toggleButton = document.createElement("button");
   toggleButton.className = "shop-toggle";
   toggleButton.textContent = "Магазин (B)";
-  toggleButton.onclick = () => toggle();
 
-  // Панель магазина.
   const panel = document.createElement("div");
   panel.className = "shop-panel";
   panel.style.display = "none";
@@ -257,25 +248,23 @@ export function createShop(options: ShopOptions) {
   const header = document.createElement("div");
   header.className = "shop-header";
 
+  const headerLeft = document.createElement("div");
+
   const title = document.createElement("div");
   title.className = "shop-title";
   title.textContent = "МАГАЗИН";
 
   const gold = document.createElement("div");
   gold.className = "shop-gold";
-  gold.textContent = "Золото: 0";
+
+  headerLeft.append(title, gold);
 
   const closeButton = document.createElement("button");
   closeButton.className = "shop-close";
   closeButton.textContent = "✕";
-  closeButton.onclick = () => toggle();
-
-  const headerLeft = document.createElement("div");
-  headerLeft.append(title, gold);
 
   header.append(headerLeft, closeButton);
 
-  // Список предметов.
   const list = document.createElement("div");
   list.className = "shop-list";
 
@@ -286,15 +275,26 @@ export function createShop(options: ShopOptions) {
     const top = document.createElement("div");
     top.className = "shop-item-top";
 
-    const name = document.createElement("div");
+    const nameContainer = document.createElement("div");
+
+    const name = document.createElement("span");
     name.className = "shop-item-name";
     name.textContent = item.name;
+
+    nameContainer.appendChild(name);
+
+    if (item.tier != null) {
+      const tier = document.createElement("span");
+      tier.className = "shop-tier";
+      tier.textContent = `Ур. ${item.tier}`;
+      nameContainer.appendChild(tier);
+    }
 
     const cost = document.createElement("div");
     cost.className = "shop-item-cost";
     cost.textContent = `${item.cost} золота`;
 
-    top.append(name, cost);
+    top.append(nameContainer, cost);
 
     const description = document.createElement("div");
     description.className = "shop-item-description";
@@ -305,16 +305,32 @@ export function createShop(options: ShopOptions) {
 
     const count = document.createElement("div");
     count.className = "shop-item-count";
-    count.textContent = "Куплено: 0";
 
     const buyButton = document.createElement("button");
     buyButton.className = "shop-buy";
-    buyButton.textContent = "Купить";
 
     buyButton.onclick = () => {
       const me = currentState.me;
+      if (!me || me.hp <= 0) return;
 
-      if (!me || me.hp <= 0 || me.gold < item.cost) return;
+      const inventory = me.inventory
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+
+      const oldItem = inventory
+        .map((id) => ITEMS.find((entry) => entry.id === id))
+        .find(
+          (entry) =>
+            entry?.upgradesTo === item.id &&
+            entry.upgradeCost != null,
+        );
+
+      if (oldItem) {
+        if (me.gold < oldItem.upgradeCost!) return;
+      } else {
+        if (inventory.length >= 7 || me.gold < item.cost) return;
+      }
 
       options.onBuy(item.id);
     };
@@ -323,13 +339,7 @@ export function createShop(options: ShopOptions) {
     card.append(top, description, bottom);
     list.appendChild(card);
 
-    return {
-      id: item.id,
-      cost: item.cost,
-      card,
-      count,
-      buyButton,
-    };
+    return { item, card, count, buyButton };
   });
 
   const footer = document.createElement("div");
@@ -338,7 +348,6 @@ export function createShop(options: ShopOptions) {
 
   panel.append(header, list, footer);
 
-  // Кнопка байбека.
   const buybackButton = document.createElement("button");
   buybackButton.className = "shop-buyback";
   buybackButton.style.display = "none";
@@ -349,7 +358,6 @@ export function createShop(options: ShopOptions) {
     if (!me || me.hp > 0 || me.buybackCd > 0) return;
 
     const cost = Math.floor(200 + me.netWorth / 13);
-
     if (me.gold < cost) return;
 
     options.onBuyback();
@@ -358,14 +366,17 @@ export function createShop(options: ShopOptions) {
   root.append(panel, toggleButton, buybackButton);
   document.body.appendChild(root);
 
-  // Переключение магазина.
   function toggle() {
     isOpen = !isOpen;
     panel.style.display = isOpen ? "flex" : "none";
-    toggleButton.textContent = isOpen ? "Закрыть магазин" : "Магазин (B)";
+    toggleButton.textContent = isOpen
+      ? "Закрыть магазин"
+      : "Магазин (B)";
   }
 
-  // Открытие клавишей B.
+  toggleButton.onclick = toggle;
+  closeButton.onclick = toggle;
+
   function handleKeyDown(event: KeyboardEvent) {
     if (
       event.code === "KeyB" &&
@@ -381,7 +392,6 @@ export function createShop(options: ShopOptions) {
 
   window.addEventListener("keydown", handleKeyDown);
 
-  // Обновление интерфейса.
   function update(state: ShopState) {
     currentState = state;
 
@@ -391,23 +401,46 @@ export function createShop(options: ShopOptions) {
 
     gold.textContent = `Золото: ${playerGold}`;
 
-    // Считаем предметы в инвентаре.
-    const inventory = (me?.items ?? "")
+    const inventory = (me?.inventory ?? "")
       .split(",")
       .map((id) => id.trim())
       .filter(Boolean);
 
-    // Обновляем доступность покупок.
     for (const element of itemElements) {
-      const count = inventory.filter((id) => id === element.id).length;
+      const { item } = element;
 
-      const canBuy =
-        alive &&
-        playerGold >= element.cost;
+      const count = inventory.filter((id) => id === item.id).length;
+
+      const oldItem = inventory
+        .map((id) => ITEMS.find((entry) => entry.id === id))
+        .find(
+          (entry) =>
+            entry?.upgradesTo === item.id &&
+            entry.upgradeCost != null,
+        );
+
+      const isUpgrade = !!oldItem;
+      const upgradeCost = oldItem?.upgradeCost ?? 0;
+      const hasSlot = inventory.length < 7;
+
+      const canBuy = alive && (
+        isUpgrade
+          ? playerGold >= upgradeCost
+          : hasSlot && playerGold >= item.cost
+      );
 
       element.count.textContent = `Куплено: ${count}`;
-      element.buyButton.disabled = !canBuy;
 
+      if (isUpgrade) {
+        element.buyButton.textContent =
+          `Апгрейд (${upgradeCost} золота)`;
+      } else if (!hasSlot) {
+        element.buyButton.textContent = "Нет слотов";
+      } else {
+        element.buyButton.textContent = "Купить";
+      }
+
+      element.buyButton.disabled = !canBuy;
       element.card.classList.toggle("unavailable", !canBuy);
     }
 
@@ -417,34 +450,26 @@ export function createShop(options: ShopOptions) {
       return;
     }
 
-    buybackButton.style.display = "block";
-
     const cooldown = Math.max(0, me.buybackCd);
     const buybackCost = Math.floor(200 + me.netWorth / 13);
 
     if (cooldown > 0) {
-      buybackButton.textContent =
-        `Байбек: ${Math.ceil(cooldown)} с`;
-
+      buybackButton.style.display = "block";
+      buybackButton.textContent = `Байбек: ${Math.ceil(cooldown)} с`;
       buybackButton.disabled = true;
     } else {
+      buybackButton.style.display = "block";
       buybackButton.textContent =
         `Выкупиться — ${buybackCost} золота`;
-
       buybackButton.disabled = playerGold < buybackCost;
     }
   }
 
-  // Удаление интерфейса.
   function destroy() {
     window.removeEventListener("keydown", handleKeyDown);
     root.remove();
     styleElement.remove();
   }
 
-  return {
-    update,
-    toggle,
-    destroy,
-  };
+  return { update, toggle, destroy };
 }

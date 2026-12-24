@@ -1,5 +1,5 @@
 /**
- * Назначение: Симуляция мира (юниты, системы).
+ * Назначение: Симуляция мира (юниты, системы, выбор героя, байбек, предметы).
  * Экспорты: World, HeroIntent.
  * Зависимости: @moba/shared, systems/*.
  */
@@ -9,11 +9,11 @@ import { buybackSystem, tryBuyback } from "./systems/buyback";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
 import { awardKill, economySystem } from "./systems/economy";
+import { tryBuyItem } from "./systems/items";
 import { movementSystem } from "./systems/movement";
 import { regenSystem } from "./systems/regen";
 import { respawnSystem } from "./systems/respawn";
 import { castSkill, skillsSystem } from "./systems/skills";
-import { tryBuyItem } from "./systems/items";
 
 export interface HeroIntent {
   attackId: string;
@@ -77,9 +77,23 @@ export class World {
   tryBuyback(id: string): boolean {
     return tryBuyback(this, id);
   }
+
   tryBuyItem(id: string, itemId: string): boolean {
     return tryBuyItem(this, id, itemId);
   }
+
+  /** Применить выбор героя в лобби (обновить статы). */
+  applyHeroChoice(unit: Unit, heroId: HeroId) {
+    const stats = HEROES[heroId];
+    unit.heroId = heroId;
+    unit.hp = stats.maxHp;
+    unit.maxHp = stats.maxHp;
+    unit.mana = stats.maxMana;
+    unit.maxMana = stats.maxMana;
+    unit.heroChosen = true;
+    unit.ready = true;
+  }
+
   update(dt: number) {
     if (this.state.phase !== "game") return;
     this.time += dt;

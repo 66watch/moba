@@ -1,15 +1,16 @@
 /**
- * Назначение: Комната игры (ввод, тик симуляции, боты, байбек, покупка предметов).
+ * Назначение: Комната игры (лобби, выбор героя, старт матча, тик, боты).
  * Экспорты: GameRoom.
  * Зависимости: colyseus, @moba/shared, World, BotManager.
  */
 
 import { Room, type Client } from "colyseus";
-import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team } from "@moba/shared";
+import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team, type HeroId } from "@moba/shared";
 import { World } from "../sim/World";
 import { BotManager } from "../bots/BotManager";
 
 const MAX_CREDIT = 6;
+const LOBBY_TIME = 10; // секунд на выбор героя
 
 export class GameRoom extends Room {
   maxClients = MAX_PLAYERS;
@@ -19,30 +20,79 @@ export class GameRoom extends Room {
   private world = new World(this.state);
   private bots = new BotManager(this.world);
   private credit = new Map<string, number>();
+  private lobbyElapsed = 0;
 
   onCreate() {
-    this.state.phase = "game";
+    this.state.phase = "lobby";
+    this.state.lobbyTimer = LOBBY_TIME;
+
+    this.onMessage("chooseHero", (client, msg: { heroId?: HeroId }) => {
+      if (this.state.phase !== "lobby") return;
+      if (msg?.heroId !== "warrior" && msg?.heroId !== "mage") return;
+      const unit = this.state.units.get(client.sessionId);
+      if (!unit) return;
+      this.world.applyHeroChoice(unit, msg.heroId);
+    });
+
+    this.onMessage("ready", (client) => {
+      if (this.state.phase !== "lobby") return;
+      const unit = this.state.units.get(client.sessionId);
+      if (!unit) return;
+      unit.ready = true;
+    });
 
     this.onMessage("cast", (client, msg: { slot?: number; x?: number; y?: number }) => {
+      if (this.state.phase !== "game") return;
       if (!msg || typeof msg.slot !== "number") return;
       if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
       this.world.tryCast(client.sessionId, msg.slot, msg.x!, msg.y!);
     });
 
     this.onMessage("buyback", (client) => {
+      if (this.state.phase !== "game") return;
       this.world.tryBuyback(client.sessionId);
     });
 
     this.onMessage("buy", (client, msg: { itemId?: string }) => {
+      if (this.state.phase !== "game") return;
       if (!msg || typeof msg.itemId !== "string") return;
       this.world.tryBuyItem(client.sessionId, msg.itemId);
     });
 
+    this.onMessage("backToMenu", (client) => {
+      if (this.state.phase !== "ended") return;
+      this.world.removeUnit(client.sessionId);
+      this.credit.delete(client.sessionId);
+    });
+
     this.setFixedTimestep(({ dt }) => {
-      for (const client of this.clients) this.consumeInputs(client.sessionId, dt);
-      this.bots.update(dt);
-      this.world.update(dt);
+      if (this.state.phase === "lobby") {
+        this.updateLobby(dt);
+        return;
+      }
+      if (this.state.phase === "game") {
+        for (const client of this.clients) this.consumeInputs(client.sessionId, dt);
+        this.bots.update(dt);
+        this.world.update(dt);
+      }
     }, TICK_RATE);
+  }
+
+  private updateLobby(dt: number) {
+    this.lobbyElapsed += dt;
+    this.state.lobbyTimer = Math.max(0, LOBBY_TIME - this.lobbyElapsed);
+
+    const heroes = [...this.state.units.values()].filter((u) => u.kind === "hero");
+    const allReady = heroes.length >= 1 && heroes.every((h) => h.heroChosen || h.ready);
+
+    if ((allReady || this.lobbyElapsed >= LOBBY_TIME) && heroes.length >= 1) {
+      this.startGame();
+    }
+  }
+
+  private startGame() {
+    this.state.phase = "game";
+    this.bots.fillTeams();
   }
 
   private consumeInputs(id: string, dt: number) {
@@ -79,10 +129,9 @@ export class GameRoom extends Room {
     const blue = heroes.filter((u) => u.team === Team.Blue).length;
     const team = blue <= heroes.length - blue ? Team.Blue : Team.Red;
     this.world.addHero(client.sessionId, "warrior", team);
-
-    if (heroes.length === 0) {
-      this.bots.fillTeams();
-    }
+    // Герой ещё не выбран — ждём в лобби
+    const unit = this.state.units.get(client.sessionId);
+    if (unit) unit.heroChosen = false;
   }
 
   onLeave(client: Client) {

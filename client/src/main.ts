@@ -1,5 +1,5 @@
 /**
- * Назначение: Точка входа клиента — сеть, рендер, управление, HUD, магазин.
+ * Назначение: Точка входа клиента — меню, лобби, матч, конец игры.
  * Экспорты: нет (запуск приложения).
  * Зависимости: ./net/*, ./render/*, ./input/controls, ./ui/*, @moba/shared.
  */
@@ -13,11 +13,22 @@ import { createCamera } from "./render/camera";
 import { createAttackFx, createCastFx, createClickMarker } from "./render/fx";
 import { createMap } from "./render/mapView";
 import { createUnitView } from "./render/unitView";
+import { createEndScreen } from "./ui/endScreen";
 import { createHud } from "./ui/hud";
+import { createInventory } from "./ui/inventory";
+import { createMainMenu } from "./ui/mainMenu";
 import { createShop } from "./ui/shop";
 
 async function start() {
+  const heroId = await new Promise<"warrior" | "mage">((resolve) => {
+    createMainMenu({
+      onStart: (id) => resolve(id),
+    });
+  });
+
   const room = await joinGame();
+  room.send("chooseHero", { heroId });
+
   const { renderer, scene, lightAt } = createApp();
   const { camera, focus, resize, update: updateCamera } = createCamera(renderer.domElement);
   const interp = createInterpolation(room);
@@ -26,9 +37,17 @@ async function start() {
   const attackFx = createAttackFx();
   const castFx = createCastFx();
   const hud = createHud();
+  const inventory = createInventory();
   const shop = createShop({
     onBuy: (itemId) => room.send("buy", { itemId }),
     onBuyback: () => room.send("buyback"),
+  });
+
+  const endScreen = createEndScreen({
+    onBackToMenu: () => {
+      room.send("backToMenu");
+      location.reload();
+    },
   });
 
   const { order, setTargets } = bindControls(
@@ -47,6 +66,7 @@ async function start() {
 
   const startTime = performance.now();
   let last = 0;
+  let endedShown = false;
 
   renderer.setAnimationLoop((time) => {
     const dt = Math.min((time - last) / 1000, 0.1);
@@ -80,10 +100,10 @@ async function start() {
       if (unit.kind === "hero" && unit.castSeq !== lastCastSeq.get(id)) {
         lastCastSeq.set(id, unit.castSeq);
         const slot = unit.castSlot;
-        const heroId = unit.heroId;
+        const heroKind = unit.heroId;
         const pos = { x: ux, y: uz };
 
-        if (heroId === "warrior") {
+        if (heroKind === "warrior") {
           if (slot === 0) castFx.spawnDash(pos, 0xfbbf24);
           if (slot === 1) castFx.spawnRing(pos, 0xf97316, 150);
           if (slot === 2) castFx.spawnRing(pos, 0x22c55e, 120);
@@ -104,12 +124,20 @@ async function start() {
     setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
 
     const me = room.state.units?.get(room.sessionId) ?? null;
-    const heroId = (me?.heroId as "warrior" | "mage") ?? "warrior";
-    const winner = room.state.phase === "ended" ? (room.state.winner as 0 | 1) : null;
+    const myHeroId = (me?.heroId as "warrior" | "mage") ?? heroId;
+    const phase = room.state.phase;
+    const rawWinner = room.state.winner;
+    const winner = phase === "ended" && rawWinner !== 255 ? (rawWinner as 0 | 1) : null;
     const timeSec = (performance.now() - startTime) / 1000;
 
-    hud.update({ timeSec, me, heroId, winner });
+    hud.update({ timeSec, me, heroId: myHeroId, winner });
+    inventory.update({ me });
     shop.update({ me, timeSec });
+
+    if (winner !== null && !endedShown) {
+      endedShown = true;
+      endScreen.show(me?.team === winner, timeSec);
+    }
 
     updateCamera(dt, mine);
     marker.update(dt);
