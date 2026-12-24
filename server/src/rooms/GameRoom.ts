@@ -1,3 +1,9 @@
+/**
+ * Назначение: Комната игры (лобби, ввод игроков, тик симуляции).
+ * Экспорты: GameRoom.
+ * Зависимости: colyseus, @moba/shared, World.
+ */
+
 import { Room, type Client } from "colyseus";
 import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team } from "@moba/shared";
 import { World } from "../sim/World";
@@ -10,11 +16,11 @@ export class GameRoom extends Room {
   state = new GameState();
   inputs = this.defineInput(MoveInput);
   private world = new World(this.state);
-  /** Защита от speedhack: в среднем не больше одного кадра за тик */
+  /** Защита от speedhack */
   private credit = new Map<string, number>();
 
   onCreate() {
-    this.state.phase = "game"; // лобби появится в M5
+    this.state.phase = "game";
 
     this.setFixedTimestep(({ dt }) => {
       for (const client of this.clients) this.consumeInputs(client.sessionId, dt);
@@ -31,9 +37,21 @@ export class GameRoom extends Room {
       const cmd = queue.next();
       if (!cmd) break;
       credit--;
-      if (unit.hp <= 0) continue; // кадр подтверждаем, но мёртвый не ходит
+      if (unit.hp <= 0) continue;
+
+      // Если есть приказ атаки и цель жива — идём к цели
+      let targetX = cmd.x;
+      let targetY = cmd.y;
+      if (cmd.attackId) {
+        const target = this.state.units.get(cmd.attackId);
+        if (target && target.hp > 0) {
+          targetX = target.x;
+          targetY = target.y;
+        }
+      }
+
       const { x, y } = unit;
-      applyMoveInput(unit, unit.heroId, cmd, dt, this.world.obstacles);
+      applyMoveInput(unit, unit.heroId, { active: cmd.active, x: targetX, y: targetY }, dt, this.world.obstacles);
       const moved = Math.hypot(unit.x - x, unit.y - y) > 0.5;
       this.world.intents.set(id, { attackId: cmd.attackId ?? "", moved });
     }

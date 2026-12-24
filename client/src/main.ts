@@ -4,7 +4,7 @@ import { createInterpolation } from "./net/interpolation";
 import { createPrediction } from "./net/prediction";
 import { createApp } from "./render/app";
 import { createCamera } from "./render/camera";
-import { createClickMarker } from "./render/fx";
+import { createAttackFx, createClickMarker } from "./render/fx";
 import { createMap } from "./render/mapView";
 import { createUnitView } from "./render/unitView";
 
@@ -17,13 +17,15 @@ async function start() {
   const interp = createInterpolation(room);
   const prediction = createPrediction(room, interp);
   const marker = createClickMarker();
-  const order = bindControls(renderer.domElement, camera, marker.show);
+  const attackFx = createAttackFx();
+  const { order, setTargets } = bindControls(renderer.domElement, camera, marker.show);
   const views = new Map<string, ReturnType<typeof createUnitView>>();
+  const lastSeq = new Map<string, number>();
 
-  scene.add(createMap(), marker.mesh);
+  scene.add(createMap(), marker.mesh, attackFx.group);
   resize(renderer);
   addEventListener("resize", () => resize(renderer));
-  status.textContent = "ПКМ — идти, S — стоп, Y — камера, Space — к герою";
+  status.textContent = "ПКМ / ЛКМ — идти или атаковать, S — стоп, Y — камера, Space — к герою";
 
   let last = 0;
   renderer.setAnimationLoop((time) => {
@@ -41,7 +43,20 @@ async function start() {
         scene.add(view.root);
       }
       const own = id === room.sessionId ? mine : undefined;
-      view.update(own?.x ?? interp.value(unit, "x"), own?.y ?? interp.value(unit, "y"), unit);
+      const ux = own?.x ?? interp.value(unit, "x");
+      const uz = own?.y ?? interp.value(unit, "y");
+      view.update(ux, uz, unit, dt);
+
+      if (unit.kind === "hero" && unit.targetId && unit.attackSeq !== lastSeq.get(id)) {
+        lastSeq.set(id, unit.attackSeq);
+        const target = room.state.units.get(unit.targetId);
+        if (target) {
+          attackFx.spawn(
+            { x: ux, y: uz },
+            { x: interp.value(target, "x"), y: interp.value(target, "y") },
+          );
+        }
+      }
     });
 
     for (const [id, view] of views) {
@@ -50,8 +65,12 @@ async function start() {
       views.delete(id);
     }
 
+    // Передаём список целей для клика
+    setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
+
     updateCamera(dt, mine);
     marker.update(dt);
+    attackFx.update(dt);
     lightAt(focus.x, focus.y);
     renderer.render(scene, camera);
   });
