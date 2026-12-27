@@ -24,6 +24,8 @@ export const Unit = schema({
   eCd: t.float32().default(0),
   castSeq: t.uint8().default(0),
   castSlot: t.uint8().default(0),
+  castX: t.float32().default(0), // куда направлен последний каст
+  castY: t.float32().default(0),
   gold: t.float32().default(0),
   xp: t.float32().default(0),
   level: t.uint8().default(1),

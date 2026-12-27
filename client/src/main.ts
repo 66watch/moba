@@ -4,6 +4,11 @@
  * Зависимости: ./net/*, ./render/*, ./input/controls, ./ui/*, @moba/shared.
  */
 
+import { createAudioEngine } from "./audio/engine";
+import { createSoundEvents } from "./audio/events";
+import { createSettingsStore } from "./settings/store";
+import { createLobby } from "./ui/lobby";
+import { createSettingsMenu } from "./ui/settingsMenu";
 import { bindControls } from "./input/controls";
 import { joinGame } from "./net/connection";
 import { createInterpolation } from "./net/interpolation";
@@ -20,6 +25,11 @@ import { createMainMenu } from "./ui/mainMenu";
 import { createShop } from "./ui/shop";
 
 async function start() {
+  const store = createSettingsStore();
+  createSettingsMenu(store);
+  const audio = createAudioEngine(store);
+  const playStateSounds = createSoundEvents(audio);
+
   const heroId = await new Promise<"warrior" | "mage">((resolve) => {
     createMainMenu({
       onStart: (id) => resolve(id),
@@ -27,15 +37,25 @@ async function start() {
   });
 
   const room = await joinGame();
-  room.send("chooseHero", { heroId });
 
-  const { renderer, scene, lightAt } = createApp();
-  const { camera, focus, resize, update: updateCamera } = createCamera(renderer.domElement);
+  // Ждём, пока в состоянии появится наш юнит, и только потом шлём chooseHero
+  const sendHero = () => {
+    if (room.state.units?.has(room.sessionId)) {
+      room.send("chooseHero", { heroId });
+    } else {
+      setTimeout(sendHero, 50);
+    }
+  };
+  sendHero();
+
+  const { renderer, scene, lightAt } = createApp(store);
+  const { camera, focus, resize, update: updateCamera } = createCamera(renderer.domElement, store);
   const interp = createInterpolation(room);
   const prediction = createPrediction(room, interp);
   const marker = createClickMarker();
   const attackFx = createAttackFx();
   const castFx = createCastFx();
+  const lobby = createLobby(() => room.send("ready"));
   const hud = createHud();
   const inventory = createInventory();
   const shop = createShop({
@@ -53,7 +73,10 @@ async function start() {
   const { order, setTargets } = bindControls(
     renderer.domElement,
     camera,
-    marker.show,
+    (p) => {
+      marker.show(p);
+      audio.play("click", 0.4);
+    },
     (slot, p) => room.send("cast", { slot, x: p.x, y: p.y }),
   );
   const views = new Map<string, ReturnType<typeof createUnitView>>();
@@ -86,7 +109,8 @@ async function start() {
       const uz = own?.y ?? interp.value(unit, "y");
       view.update(ux, uz, unit, dt);
 
-      if (unit.kind === "hero" && unit.targetId && unit.attackSeq !== lastSeq.get(id)) {
+      // Трассеры у всех, кто атакует (герои, крипы, башни, кристаллы)
+      if (unit.targetId && unit.attackSeq !== lastSeq.get(id)) {
         lastSeq.set(id, unit.attackSeq);
         const target = room.state.units.get(unit.targetId);
         if (target) {
@@ -97,6 +121,7 @@ async function start() {
         }
       }
 
+      if (unit.kind === "hero" && !lastCastSeq.has(id)) lastCastSeq.set(id, unit.castSeq);
       if (unit.kind === "hero" && unit.castSeq !== lastCastSeq.get(id)) {
         lastCastSeq.set(id, unit.castSeq);
         const slot = unit.castSlot;
@@ -108,9 +133,9 @@ async function start() {
           if (slot === 1) castFx.spawnRing(pos, 0xf97316, 150);
           if (slot === 2) castFx.spawnRing(pos, 0x22c55e, 120);
         } else {
-          if (slot === 0) castFx.spawnBall(pos, { x: pos.x + 300, y: pos.y }, 0xf97316);
+          if (slot === 0) castFx.spawnBall(pos, { x: unit.castX, y: unit.castY }, 0xf97316);
           if (slot === 1) castFx.spawnDash(pos, 0x8b5cf6);
-          if (slot === 2) castFx.spawnRing(pos, 0xf43f5e, 180);
+          if (slot === 2) castFx.spawnRing({ x: unit.castX, y: unit.castY }, 0xf43f5e, 180);
         }
       }
     });
@@ -130,6 +155,7 @@ async function start() {
     const winner = phase === "ended" && rawWinner !== 255 ? (rawWinner as 0 | 1) : null;
     const timeSec = (performance.now() - startTime) / 1000;
 
+    lobby.update(room.state);
     hud.update({ timeSec, me, heroId: myHeroId, winner });
     inventory.update({ me });
     shop.update({ me, timeSec });
@@ -143,6 +169,7 @@ async function start() {
     marker.update(dt);
     attackFx.update(dt);
     castFx.update(dt);
+    playStateSounds(room.state, focus, room.sessionId);
     lightAt(focus.x, focus.y);
     renderer.render(scene, camera);
   });

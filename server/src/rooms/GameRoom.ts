@@ -1,5 +1,5 @@
 /**
- * Назначение: Комната игры (лобби, выбор героя, старт матча, тик, боты).
+ * Назначение: Комната игры (выбор героя → старт, lock, боты, тик).
  * Экспорты: GameRoom.
  * Зависимости: colyseus, @moba/shared, World, BotManager.
  */
@@ -10,7 +10,7 @@ import { World } from "../sim/World";
 import { BotManager } from "../bots/BotManager";
 
 const MAX_CREDIT = 6;
-const LOBBY_TIME = 10; // секунд на выбор героя
+const LOBBY_TIME = 10;
 
 export class GameRoom extends Room {
   maxClients = MAX_PLAYERS;
@@ -20,6 +20,7 @@ export class GameRoom extends Room {
   private world = new World(this.state);
   private bots = new BotManager(this.world);
   private credit = new Map<string, number>();
+  private started = false;
   private lobbyElapsed = 0;
 
   onCreate() {
@@ -27,18 +28,21 @@ export class GameRoom extends Room {
     this.state.lobbyTimer = LOBBY_TIME;
 
     this.onMessage("chooseHero", (client, msg: { heroId?: HeroId }) => {
-      if (this.state.phase !== "lobby") return;
       if (msg?.heroId !== "warrior" && msg?.heroId !== "mage") return;
       const unit = this.state.units.get(client.sessionId);
       if (!unit) return;
       this.world.applyHeroChoice(unit, msg.heroId);
+      if (!this.started) {
+        this.started = true;
+        this.startGame();
+      }
     });
 
-    this.onMessage("ready", (client) => {
-      if (this.state.phase !== "lobby") return;
-      const unit = this.state.units.get(client.sessionId);
-      if (!unit) return;
-      unit.ready = true;
+    this.onMessage("ready", () => {
+      if (!this.started) {
+        this.started = true;
+        this.startGame();
+      }
     });
 
     this.onMessage("cast", (client, msg: { slot?: number; x?: number; y?: number }) => {
@@ -67,7 +71,12 @@ export class GameRoom extends Room {
 
     this.setFixedTimestep(({ dt }) => {
       if (this.state.phase === "lobby") {
-        this.updateLobby(dt);
+        this.lobbyElapsed += dt;
+        this.state.lobbyTimer = Math.max(0, LOBBY_TIME - this.lobbyElapsed);
+        if (!this.started && this.lobbyElapsed >= LOBBY_TIME) {
+          this.started = true;
+          this.startGame();
+        }
         return;
       }
       if (this.state.phase === "game") {
@@ -78,21 +87,14 @@ export class GameRoom extends Room {
     }, TICK_RATE);
   }
 
-  private updateLobby(dt: number) {
-    this.lobbyElapsed += dt;
-    this.state.lobbyTimer = Math.max(0, LOBBY_TIME - this.lobbyElapsed);
-
-    const heroes = [...this.state.units.values()].filter((u) => u.kind === "hero");
-    const allReady = heroes.length >= 1 && heroes.every((h) => h.heroChosen || h.ready);
-
-    if ((allReady || this.lobbyElapsed >= LOBBY_TIME) && heroes.length >= 1) {
-      this.startGame();
-    }
-  }
-
   private startGame() {
     this.state.phase = "game";
     this.bots.fillTeams();
+    try {
+      this.lock();
+    } catch {
+      // уже заблокирована
+    }
   }
 
   private consumeInputs(id: string, dt: number) {
@@ -129,7 +131,6 @@ export class GameRoom extends Room {
     const blue = heroes.filter((u) => u.team === Team.Blue).length;
     const team = blue <= heroes.length - blue ? Team.Blue : Team.Red;
     this.world.addHero(client.sessionId, "warrior", team);
-    // Герой ещё не выбран — ждём в лобби
     const unit = this.state.units.get(client.sessionId);
     if (unit) unit.heroChosen = false;
   }

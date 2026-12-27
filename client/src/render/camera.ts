@@ -1,17 +1,18 @@
 import * as THREE from "three";
 import { MAP, type Point } from "@moba/shared";
+import type { SettingsStore } from "../settings/store";
 
 const OFFSET = new THREE.Vector3(0, 1100, 800); // наклон как в Dota
 const PAN_SPEED = 1800; // ед/с
 const EDGE = 20; // px
 
 /** Y — привязка к герою, Space — вернуться, края экрана и стрелки — скролл */
-export function createCamera(canvas: HTMLCanvasElement) {
+export function createCamera(canvas: HTMLCanvasElement, store: SettingsStore) {
   const camera = new THREE.PerspectiveCamera(45, 1, 10, 8000);
   const focus = { x: 0, y: 0 };
   const keys = new Set<string>();
   let mouse: Point | null = null;
-  let locked = true;
+  let locked = store.get().lockCamera;
   let zoom = 1;
 
   addEventListener("keydown", (e) => {
@@ -35,14 +36,17 @@ export function createCamera(canvas: HTMLCanvasElement) {
   const axis = (neg: boolean, pos: boolean) => Number(pos) - Number(neg);
 
   const update = (dt: number, hero: Point | undefined) => {
+    const { edgeScroll, cameraSpeed } = store.get();
+    const edge = edgeScroll ? mouse : null;
+    const step = PAN_SPEED * cameraSpeed * dt;
     if (hero && (locked || keys.has("Space"))) Object.assign(focus, hero);
     else {
-      const dx = axis(keys.has("ArrowLeft") || (!!mouse && mouse.x < EDGE),
-        keys.has("ArrowRight") || (!!mouse && mouse.x > innerWidth - EDGE));
-      const dy = axis(keys.has("ArrowUp") || (!!mouse && mouse.y < EDGE),
-        keys.has("ArrowDown") || (!!mouse && mouse.y > innerHeight - EDGE));
-      focus.x = THREE.MathUtils.clamp(focus.x + dx * PAN_SPEED * dt, 0, MAP.width);
-      focus.y = THREE.MathUtils.clamp(focus.y + dy * PAN_SPEED * dt, 0, MAP.height);
+      const dx = axis(keys.has("ArrowLeft") || (!!edge && edge.x < EDGE),
+        keys.has("ArrowRight") || (!!edge && edge.x > innerWidth - EDGE));
+      const dy = axis(keys.has("ArrowUp") || (!!edge && edge.y < EDGE),
+        keys.has("ArrowDown") || (!!edge && edge.y > innerHeight - EDGE));
+      focus.x = THREE.MathUtils.clamp(focus.x + dx * step, 0, MAP.width);
+      focus.y = THREE.MathUtils.clamp(focus.y + dy * step, 0, MAP.height);
     }
     camera.position.copy(OFFSET).multiplyScalar(zoom);
     camera.position.x += focus.x;

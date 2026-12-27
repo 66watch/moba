@@ -1,10 +1,10 @@
 /**
- * Назначение: Менеджер ботов — спавн, обновление, удаление.
+ * Назначение: Менеджер ботов (распределение по линиям, спавн, обновление).
  * Экспорты: BotManager.
  * Зависимости: @moba/shared, BotController, World.
  */
 
-import { HEROES, Team, type HeroId } from "@moba/shared";
+import { Team, type HeroId, type LaneName } from "@moba/shared";
 import type { World } from "../sim/World";
 import { BotController } from "./BotController";
 
@@ -16,47 +16,41 @@ export class BotManager {
 
   constructor(private readonly world: World) {}
 
-  /** Заполняет пустые слоты в командах ботами. */
   fillTeams() {
+    const lanes: LaneName[] = ["top", "mid", "bot"];
+
     for (const team of [Team.Blue, Team.Red]) {
       const heroes = [...this.world.state.units.values()].filter(
         (u) => u.kind === "hero" && u.team === team,
       );
       const need = TEAM_SIZE - heroes.length;
       for (let i = 0; i < need; i++) {
-        this.spawnBot(team);
+        const slotIndex = heroes.length + i;
+        const lane = lanes[slotIndex % lanes.length];
+        const heroId: HeroId = nextBotId % 2 === 0 ? "warrior" : "mage";
+        this.spawnBot(team, lane, heroId);
       }
     }
   }
 
-  /** Спавн одного бота. */
-  private spawnBot(team: Team) {
+  private spawnBot(team: Team, lane: LaneName, heroId: HeroId) {
     const id = `bot_${nextBotId++}`;
-    // Чередуем воина и мага
-    const heroId: HeroId = nextBotId % 2 === 0 ? "warrior" : "mage";
     this.world.addHero(id, heroId, team);
-    const bot = new BotController(id, this.world);
+    const bot = new BotController(id, this.world, lane);
     this.bots.set(id, bot);
   }
 
-  /** Обновление всех ботов (вызывать каждый тик). */
   update(dt: number) {
-    for (const bot of this.bots.values()) {
-      bot.update(dt);
-    }
+    for (const bot of this.bots.values()) bot.update(dt);
   }
 
-  /** Удалить бота (например, если игрок занял слот). */
   remove(id: string) {
     this.bots.delete(id);
     this.world.removeUnit(id);
   }
 
-  /** Удалить всех ботов. */
   clear() {
-    for (const id of this.bots.keys()) {
-      this.world.removeUnit(id);
-    }
+    for (const id of this.bots.keys()) this.world.removeUnit(id);
     this.bots.clear();
   }
 }

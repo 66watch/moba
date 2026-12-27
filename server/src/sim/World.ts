@@ -4,7 +4,7 @@
  * Зависимости: @moba/shared, systems/*.
  */
 
-import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, type HeroId, type Point } from "@moba/shared";
+import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
 import { buybackSystem, tryBuyback } from "./systems/buyback";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
@@ -46,8 +46,10 @@ export class World {
 
   addHero(id: string, heroId: HeroId, team: Team) {
     const stats = HEROES[heroId];
+    const count = [...this.state.units.values()].filter((u) => u.kind === "hero" && u.team === team).length;
+    const pos = heroSpawn(team, count);
     const unit = new Unit();
-    unit.assign({ kind: "hero", heroId, team, ...SPAWNS[team],
+    unit.assign({ kind: "hero", heroId, team, x: pos.x, y: pos.y,
       hp: stats.maxHp, maxHp: stats.maxHp, mana: stats.maxMana, maxMana: stats.maxMana });
     this.state.units.set(id, unit);
   }
@@ -82,7 +84,6 @@ export class World {
     return tryBuyItem(this, id, itemId);
   }
 
-  /** Применить выбор героя в лобби (обновить статы). */
   applyHeroChoice(unit: Unit, heroId: HeroId) {
     const stats = HEROES[heroId];
     unit.heroId = heroId;

@@ -1,10 +1,10 @@
 /**
- * Назначение: Система движения (с учётом бонуса скорости от предметов).
+ * Назначение: Система движения + расталкивание юнитов.
  * Экспорты: movementSystem.
  * Зависимости: @moba/shared, ../World.
  */
 
-import { HEROES, stepMovement, type HeroId } from "@moba/shared";
+import { HEROES, UNIT_RADIUS, separate, stepMovement, type HeroId } from "@moba/shared";
 import type { World } from "../World";
 
 export function movementSystem(world: World, dt: number) {
@@ -16,5 +16,22 @@ export function movementSystem(world: World, dt: number) {
     unit.x = next.x;
     unit.y = next.y;
     if (next.arrived) world.moveTargets.delete(id);
+  }
+
+  const list: { x: number; y: number; radius?: number }[] = [];
+  for (const u of world.state.units.values()) {
+    if (u.kind === "hero" || u.kind === "creep") {
+      list.push({ x: u.x, y: u.y, radius: UNIT_RADIUS });
+    }
+  }
+  separate(list, 70);
+
+  let idx = 0;
+  for (const u of world.state.units.values()) {
+    if (u.kind === "hero" || u.kind === "creep") {
+      u.x = list[idx].x;
+      u.y = list[idx].y;
+      idx++;
+    }
   }
 }

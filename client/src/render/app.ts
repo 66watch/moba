@@ -1,8 +1,8 @@
 import * as THREE from "three";
+import type { SettingsStore } from "../settings/store";
 
-export function createApp() {
+export function createApp(store: SettingsStore) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   document.body.appendChild(renderer.domElement);
 
@@ -15,6 +15,11 @@ export function createApp() {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -1500, right: 1500, top: 1500, bottom: -1500, far: 4000 });
   scene.add(sun, sun.target);
+
+  store.subscribe((s) => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, s.quality));
+    sun.castShadow = s.shadows;
+  });
 
   /** Тени считаются только вокруг точки, куда смотрит камера */
   const lightAt = (x: number, z: number) => {

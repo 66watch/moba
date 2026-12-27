@@ -1,9 +1,14 @@
+/**
+ * Назначение: Выбор цели (приоритет башен: крипы, потом герои; агро при атаке героя).
+ * Экспорты: gap, canAttack, findTarget.
+ * Зависимости: @moba/shared, ../World.
+ */
+
 import { STRUCTURES, UNIT_RADIUS, type Unit } from "@moba/shared";
 import type { World } from "../World";
 
 const radiusOf = (id: string) => STRUCTURES.find((s) => s.id === id)?.radius ?? UNIT_RADIUS;
 
-/** Расстояние между краями юнитов */
 export const gap = (aId: string, a: Unit, bId: string, b: Unit) =>
   Math.hypot(a.x - b.x, a.y - b.y) - radiusOf(aId) - radiusOf(bId);
 
@@ -13,14 +18,31 @@ export function canAttack(world: World, me: Unit, id: string, target: Unit | und
   return !guard || !world.state.units.has(guard);
 }
 
-/** Ближайший враг; крипы в приоритете перед героями (важно для башни) */
+/**
+ * Поиск цели:
+ * - для башен: сначала крипы, если рядом есть герой, атакующий союзника/башню — он;
+ * - для остальных: ближайший враг.
+ */
 export function findTarget(world: World, meId: string, me: Unit, range: number): string {
   let best = "", bestScore = Infinity;
+
   for (const [id, other] of world.state.units) {
     if (!canAttack(world, me, id, other)) continue;
     const d = gap(meId, me, id, other);
     if (d > range) continue;
-    const score = d + (other.kind === "hero" ? 10_000 : 0);
+
+    let score = d;
+
+    if (me.kind === "tower" || me.kind === "crystal") {
+      // приоритет крипов
+      if (other.kind === "creep") score -= 10_000;
+      // герой, который бьёт нашего союзника/постройку — приоритет
+      else if (other.kind === "hero" && other.targetId) {
+        const tgt = world.state.units.get(other.targetId);
+        if (tgt && tgt.team === me.team) score -= 20_000;
+      }
+    }
+
     if (score < bestScore) [best, bestScore] = [id, score];
   }
   return best;

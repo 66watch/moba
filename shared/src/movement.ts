@@ -1,10 +1,15 @@
+/**
+ * Назначение: Шаг движения и расталкивание юнитов.
+ * Экспорты: UNIT_RADIUS, stepMovement, separate.
+ * Зависимости: ./data/map.
+ */
+
 import { MAP, type Circle, type Point } from "./data/map";
 
 export const UNIT_RADIUS = 30;
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-/** Выталкивает точку за пределы препятствия */
 const pushOut = (p: Point, o: Circle): Point => {
   const min = o.radius + UNIT_RADIUS;
   const dx = p.x - o.x, dy = p.y - o.y;
@@ -14,7 +19,6 @@ const pushOut = (p: Point, o: Circle): Point => {
   return { x: o.x + (dx / d) * min, y: o.y + (dy / d) * min };
 };
 
-/** Один шаг движения. Общий для сервера и client-side prediction. */
 export function stepMovement(
   pos: Point, target: Point, speed: number, dt: number, obstacles: readonly Circle[],
 ): Point & { arrived: boolean } {
@@ -39,4 +43,33 @@ export function stepMovement(
     next = pushOut({ x: pos.x + tx * sign * step, y: pos.y + ty * sign * step }, o);
   }
   return { ...next, arrived: false };
+}
+
+/** Расталкивает юнитов, чтобы не слипались. */
+export function separate(
+  units: { x: number; y: number; radius?: number }[],
+  minDist = 70,
+) {
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const a = units[i];
+      const b = units[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      const need = minDist + (a.radius ?? 0) + (b.radius ?? 0) * 0.2;
+      if (d < need && d > 0.01) {
+        const push = (need - d) / 2;
+        const nx = dx / d;
+        const ny = dy / d;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+      } else if (d <= 0.01) {
+        a.x -= 10;
+        b.x += 10;
+      }
+    }
+  }
 }

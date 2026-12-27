@@ -45,6 +45,8 @@ export function castSkill(world: World, id: string, unit: Unit, slot: number, tx
   unit.mana -= skill.manaCost;
   setCd(unit, slot, skill.cooldown);
   unit.castSlot = slot;
+  unit.castX = tx;
+  unit.castY = ty;
   unit.castSeq = (unit.castSeq + 1) % 256;
 
   applySkill(world, id, unit, skill, tx, ty);
@@ -135,6 +137,10 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
           bestT = t;
         }
       }
+
+      // конец полёта для эффекта: цель или максимальная дальность
+      unit.castX = bestT?.x ?? unit.x + nx * maxDist;
+      unit.castY = bestT?.y ?? unit.y + ny * maxDist;
 
       if (bestT) {
         const dmg = applyArmor(skill.damage ?? 0, statsOf(bestT.kind, bestT.heroId).armor);

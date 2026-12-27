@@ -1,23 +1,61 @@
-import * as THREE from "three";
-import { MAP } from "@moba/shared";
+/**
+ * Назначение: Рендер карты Dota/LoL (3 линии-дорожки, диагональная река, базы в углах).
+ * Экспорты: createMap.
+ * Зависимости: three, @moba/shared.
+ */
 
-/** Плоский прямоугольник на земле */
-const plane = (w: number, h: number, color: number, x: number, z: number, y: number) => {
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshStandardMaterial({ color, roughness: 1 }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  mesh.receiveShadow = true;
-  return mesh;
-};
+import * as THREE from "three";
+import { MAP, Team, lanePath } from "@moba/shared";
+
+function laneStrip(points: { x: number; y: number }[], width: number, color: number, y = 1): THREE.Group {
+  const group = new THREE.Group();
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(len, width),
+      new THREE.MeshStandardMaterial({ color, roughness: 1 }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = -Math.atan2(dy, dx);
+    mesh.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
 
 export function createMap() {
-  const { width, height, laneY, riverX, riverWidth } = MAP;
-  return new THREE.Group().add(
-    plane(width, height, 0x3f6b35, width / 2, height / 2, 0),
-    plane(width, 400, 0x8a7450, width / 2, laneY, 1),
-    plane(riverWidth, height, 0x2f7fb5, riverX, height / 2, 2),
+  const { width, height, riverWidth, riverAngle } = MAP;
+  const group = new THREE.Group();
+
+  // земля
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ color: 0x2f4f2a, roughness: 1 }),
   );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(width / 2, 0, height / 2);
+  ground.receiveShadow = true;
+  group.add(ground);
+
+  // река
+  const river = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 1.5, riverWidth),
+    new THREE.MeshStandardMaterial({ color: 0x2f7fb5, roughness: 0.8 }),
+  );
+  river.rotation.x = -Math.PI / 2;
+  river.rotation.z = riverAngle;
+  river.position.set(width / 2, 2, height / 2);
+  group.add(river);
+
+  // линии-дорожки (бежевые)
+  for (const team of [Team.Blue, Team.Red]) {
+    for (const lane of ["top", "mid", "bot"] as const) {
+      group.add(laneStrip(lanePath(team, lane), 300, 0x8a7450, 1));
+    }
+  }
+
+  return group;
 }
