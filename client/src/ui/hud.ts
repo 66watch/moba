@@ -4,9 +4,8 @@
  * Зависимости: @moba/shared.
  */
 
-import { SKILLS, type Unit } from "@moba/shared";
+import { SKILLS, type HeroId, type Unit } from "@moba/shared";
 
-type HeroId = "warrior" | "mage";
 
 type HudState = {
   timeSec: number;
@@ -22,6 +21,9 @@ type HudOptions = {
 const HERO_NAMES: Record<HeroId, string> = {
   warrior: "Воин",
   mage: "Маг",
+  archer: "Лучница",
+  paladin: "Паладин",
+  assassin: "Ассасин",
 };
 
 const style = `

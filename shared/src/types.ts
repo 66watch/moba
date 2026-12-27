@@ -1,5 +1,5 @@
 export enum Team { Blue = 0, Red = 1 }
-export type HeroId = "warrior" | "mage";
+export type HeroId = "warrior" | "mage" | "archer" | "paladin" | "assassin";
 
 export interface HeroStats {
   maxHp: number;

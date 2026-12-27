@@ -5,7 +5,7 @@
  */
 
 import { Room, type Client } from "colyseus";
-import { applyMoveInput, GameState, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team, type HeroId } from "@moba/shared";
+import { applyMoveInput, GameState, HEROES, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team, type HeroId } from "@moba/shared";
 import { World } from "../sim/World";
 import { BotManager } from "../bots/BotManager";
 
@@ -28,7 +28,7 @@ export class GameRoom extends Room {
     this.state.lobbyTimer = LOBBY_TIME;
 
     this.onMessage("chooseHero", (client, msg: { heroId?: HeroId }) => {
-      if (msg?.heroId !== "warrior" && msg?.heroId !== "mage") return;
+      if (!msg?.heroId || !Object.keys(HEROES).includes(msg.heroId)) return;
       const unit = this.state.units.get(client.sessionId);
       if (!unit) return;
       this.world.applyHeroChoice(unit, msg.heroId);

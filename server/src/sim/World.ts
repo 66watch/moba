@@ -4,7 +4,8 @@
  * Зависимости: @moba/shared, systems/*.
  */
 
-import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
+import { GameState, HEROES, SPAWNS, START_GOLD, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
+import { bossSystem } from "./systems/boss";
 import { buybackSystem, tryBuyback } from "./systems/buyback";
 import { combatSystem } from "./systems/combat";
 import { creepSystem } from "./systems/creeps";
@@ -49,6 +50,7 @@ export class World {
     const count = [...this.state.units.values()].filter((u) => u.kind === "hero" && u.team === team).length;
     const pos = heroSpawn(team, count);
     const unit = new Unit();
+    unit.gold = unit.netWorth = START_GOLD;
     unit.assign({ kind: "hero", heroId, team, x: pos.x, y: pos.y,
       hp: stats.maxHp, maxHp: stats.maxHp, mana: stats.maxMana, maxMana: stats.maxMana });
     this.state.units.set(id, unit);
@@ -100,6 +102,7 @@ export class World {
     this.time += dt;
     respawnSystem.update(this);
     creepSystem(this, dt);
+    bossSystem(this, dt);
     movementSystem(this, dt);
     combatSystem(this, dt);
     skillsSystem(this, dt);

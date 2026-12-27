@@ -4,6 +4,7 @@
  * Зависимости: @moba/shared.
  */
 
+import { itemIcon } from "./icons";
 import { ITEMS, type Unit } from "@moba/shared";
 
 type InventoryState = {
@@ -150,7 +151,7 @@ export function createInventory() {
       );
 
       // Первые две буквы названия.
-      slot.textContent = item.name.slice(0, 2).toUpperCase();
+      slot.innerHTML = itemIcon(item.id);
       slot.title = `${item.name}\n${item.description}`;
     });
   }

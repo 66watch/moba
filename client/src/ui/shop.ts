@@ -4,6 +4,7 @@
  * Зависимости: @moba/shared.
  */
 
+import { itemIcon } from "./icons";
 import { ITEMS, type Unit } from "@moba/shared";
 
 type ShopState = {
@@ -294,7 +295,9 @@ export function createShop(options: ShopOptions) {
     cost.className = "shop-item-cost";
     cost.textContent = `${item.cost} золота`;
 
-    top.append(nameContainer, cost);
+    const icon = document.createElement("div");
+    icon.innerHTML = itemIcon(item.id, 48);
+    top.append(icon, nameContainer, cost);
 
     const description = document.createElement("div");
     description.className = "shop-item-description";

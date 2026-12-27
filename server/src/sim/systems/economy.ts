@@ -4,7 +4,7 @@
  * Зависимости: @moba/shared, ../World.
  */
 
-import { goldForKill, xpForKill, xpForLevel, type Unit } from "@moba/shared";
+import { PASSIVE_GOLD, goldForKill, xpForKill, xpForLevel, type Unit } from "@moba/shared";
 import type { World } from "../World";
 
 /** Начисляет золото и опыт всем вражеским героям за убийство юнита. */
@@ -33,14 +33,18 @@ function addXp(unit: Unit, amount: number) {
     unit.level += 1;
 
     // Прибавка к статам за уровень
-    unit.maxHp += 60;
-    unit.hp = Math.min(unit.maxHp, unit.hp + 60);
+    unit.maxHp += 90;
+    unit.hp = Math.min(unit.maxHp, unit.hp + 90);
     unit.maxMana += 30;
     unit.mana = Math.min(unit.maxMana, unit.mana + 30);
   }
 }
 
 /** Тик экономики (пока пустой, но оставлен для будущего пассивного золота). */
-export function economySystem(_world: World, _dt: number) {
-  // Пассивный доход и прочее можно добавить позже
+export function economySystem(world: World, dt: number) {
+  for (const unit of world.state.units.values()) {
+    if (unit.kind !== "hero") continue;
+    unit.gold += PASSIVE_GOLD * dt;
+    unit.netWorth += PASSIVE_GOLD * dt;
+  }
 }

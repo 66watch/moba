@@ -4,7 +4,7 @@
  * Зависимости: @moba/shared, ../World.
  */
 
-import { STRUCTURES, UNIT_RADIUS, type Unit } from "@moba/shared";
+import { STRUCTURES, UNIT_RADIUS, hiddenInBush, type Unit } from "@moba/shared";
 import type { World } from "../World";
 
 const radiusOf = (id: string) => STRUCTURES.find((s) => s.id === id)?.radius ?? UNIT_RADIUS;
@@ -30,6 +30,7 @@ export function findTarget(world: World, meId: string, me: Unit, range: number):
     if (!canAttack(world, me, id, other)) continue;
     const d = gap(meId, me, id, other);
     if (d > range) continue;
+    if (other.kind === "hero" && hiddenInBush(other, [me])) continue;
 
     let score = d;
 

@@ -19,21 +19,18 @@ export const canCast = (mana: number, cost: number): boolean => mana >= cost;
 export const RESPAWN_SEC = 15;
 
 /** Таблица времени респавна по уровню (как в Dota 2). */
-const RESPAWN_TABLE = [
-  0, 12, 15, 18, 21, 24, 26, 28, 30, 32, 34, 36, 44, 46, 48, 50, 52, 54, 65, 70, 75, 80, 85, 90, 95, 100,
-];
 
-/** Время респавна по уровню героя (12с на 1 ур., 100с на 25+ ур.). */
+/** Время респавна по уровню героя (9с на 1 ур., 60с на 18). */
 export function respawnTimeForLevel(level: number): number {
   const lvl = Math.max(1, Math.min(25, Math.floor(level)));
-  return RESPAWN_TABLE[lvl];
+  return 6 + lvl * 3;
 }
 
 /** Штраф к следующему респавну после байбека. */
 export const BUYBACK_PENALTY_SEC = 25;
 
 /** Кулдаун байбека. */
-export const BUYBACK_COOLDOWN_SEC = 480;
+export const BUYBACK_COOLDOWN_SEC = 360;
 
 /** Стоимость байбека: floor(200 + NetWorth / 13). */
 export function buybackCost(netWorth: number): number {
@@ -42,9 +39,12 @@ export function buybackCost(netWorth: number): number {
 
 /** Сколько золота даёт убийство */
 export function goldForKill(kind: string): number {
-  if (kind === "hero") return 300;
-  if (kind === "creep") return 25;
-  if (kind === "tower") return 150;
+  if (kind === "hero") return 200;
+  if (kind === "creep") return 5;
+  if (kind === "neutral") return 10;
+  if (kind === "boss") return 300;
+  if (kind === "barracks") return 150;
+  if (kind === "tower") return 250;
   if (kind === "crystal") return 500;
   return 0;
 }
@@ -52,12 +52,18 @@ export function goldForKill(kind: string): number {
 /** Сколько опыта даёт убийство */
 export function xpForKill(kind: string): number {
   if (kind === "hero") return 200;
-  if (kind === "creep") return 40;
+  if (kind === "creep") return 12;
+  if (kind === "neutral") return 20;
+  if (kind === "boss") return 500;
   if (kind === "tower") return 100;
   return 0;
 }
 
 /** Сколько опыта нужно для перехода на следующий уровень */
 export function xpForLevel(level: number): number {
-  return 100 + level * 50;
+  return 180 + level * 80;
 }
+export const START_GOLD = 500;
+export const PASSIVE_GOLD = 1; // в секунду
+export const BOSS_FIRST_SEC = 240;
+export const BOSS_RESPAWN_SEC = 300;

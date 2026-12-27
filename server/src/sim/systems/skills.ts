@@ -64,7 +64,7 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
     case "dash": {
       let gx = tx;
       let gy = ty;
-      if (skill.id === "warrior_q" && unit.targetId) {
+      if (skill.damage && unit.targetId) {
         const target = world.state.units.get(unit.targetId);
         if (target) {
           gx = target.x;
@@ -96,8 +96,8 @@ function applySkill(world: World, id: string, unit: Unit, skill: Skill, tx: numb
 
     case "aoe": {
       const radius = skill.radius ?? 150;
-      const cx = skill.id === "warrior_w" ? unit.x : tx;
-      const cy = skill.id === "warrior_w" ? unit.y : ty;
+      const cx = skill.range <= radius ? unit.x : tx;
+      const cy = skill.range <= radius ? unit.y : ty;
       const damage = skill.damage ?? 0;
 
       for (const [tid, t] of world.state.units) {

@@ -4,7 +4,7 @@
  * Зависимости: @moba/shared, BotController, World.
  */
 
-import { Team, type HeroId, type LaneName } from "@moba/shared";
+import { HEROES, Team, type HeroId, type LaneName } from "@moba/shared";
 import type { World } from "../sim/World";
 import { BotController } from "./BotController";
 
@@ -27,7 +27,7 @@ export class BotManager {
       for (let i = 0; i < need; i++) {
         const slotIndex = heroes.length + i;
         const lane = lanes[slotIndex % lanes.length];
-        const heroId: HeroId = nextBotId % 2 === 0 ? "warrior" : "mage";
+        const heroId: HeroId = (Object.keys(HEROES) as HeroId[])[nextBotId % Object.keys(HEROES).length];
         this.spawnBot(team, lane, heroId);
       }
     }

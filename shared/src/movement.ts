@@ -12,6 +12,7 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 const pushOut = (p: Point, o: Circle): Point => {
   const min = o.radius + UNIT_RADIUS;
+  if (Math.abs(p.x - o.x) >= min || Math.abs(p.y - o.y) >= min) return p;
   const dx = p.x - o.x, dy = p.y - o.y;
   const d = Math.hypot(dx, dy);
   if (d >= min) return p;

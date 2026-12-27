@@ -4,7 +4,8 @@
  * Зависимости: нет.
  */
 
-export type HeroId = "warrior" | "mage";
+import type { HeroId } from "@moba/shared";
+export type { HeroId };
 
 export interface MainMenuOptions {
   onStart: (heroId: HeroId) => void;
@@ -23,6 +24,9 @@ const HERO_CARDS: { id: HeroId; name: string; desc: string; color: string }[] = 
     desc: "Дальний бой, много маны. Огненный шар, телепорт, AoE-взрыв.",
     color: "#8b5cf6",
   },
+  { id: "archer", name: "Лучница", color: "#22c55e", desc: "Дальний бой. Пронзающая стрела, отскок, град стрел." },
+  { id: "paladin", name: "Паладин", color: "#facc15", desc: "Танк. Удар щитом, освящение, мощное лечение." },
+  { id: "assassin", name: "Ассасин", color: "#f43f5e", desc: "Быстрый убийца. Теневой шаг, веер клинков, нож." },
 ];
 
 const style = `
@@ -37,7 +41,7 @@ const style = `
   color: #facc15; text-shadow: 0 0 24px rgba(250,204,21,.35);
 }
 .moba-menu p { margin: 0 0 36px; color: #94a3b8; font-size: 16px; }
-.menu-cards { display: flex; gap: 24px; }
+.menu-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; max-width: 920px; }
 .menu-card {
   width: 280px; padding: 22px; cursor: pointer;
   background: rgba(15,23,42,.92); border: 2px solid #334155; border-radius: 14px;

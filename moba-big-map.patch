@@ -1,0 +1,675 @@
+diff --git a/client/src/main.ts b/client/src/main.ts
+index 710b221..5fa3cc1 100644
+--- a/client/src/main.ts
++++ b/client/src/main.ts
+@@ -24,6 +24,8 @@ import { createInventory } from "./ui/inventory";
+ import { createMainMenu } from "./ui/mainMenu";
+ import { createShop } from "./ui/shop";
+ 
++import { hiddenInBush } from "@moba/shared";
++
+ async function start() {
+   const store = createSettingsStore();
+   createSettingsMenu(store);
+@@ -109,6 +111,13 @@ async function start() {
+       const uz = own?.y ?? interp.value(unit, "y");
+       view.update(ux, uz, unit, dt);
+ 
++      // враг в кустах не виден, пока никто из наших не подошёл
++      const myTeam = room.state.units.get(room.sessionId)?.team;
++      if (unit.kind === "hero" && unit.team !== myTeam &&
++          hiddenInBush(unit, [...room.state.units.values()].filter((u) => u.team === myTeam))) {
++        view.root.visible = false;
++      }
++
+       // Трассеры у всех, кто атакует (герои, крипы, башни, кристаллы)
+       if (unit.targetId && unit.attackSeq !== lastSeq.get(id)) {
+         lastSeq.set(id, unit.attackSeq);
+@@ -146,7 +155,7 @@ async function start() {
+       views.delete(id);
+     }
+ 
+-    setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
++    setTargets([...views.entries()].filter(([, v]) => v.root.visible).map(([id, v]) => ({ id, mesh: v.root })));
+ 
+     const me = room.state.units?.get(room.sessionId) ?? null;
+     const myHeroId = (me?.heroId as "warrior" | "mage") ?? heroId;
+diff --git a/client/src/render/mapView.ts b/client/src/render/mapView.ts
+index c2b05de..f6efe8e 100644
+--- a/client/src/render/mapView.ts
++++ b/client/src/render/mapView.ts
+@@ -5,7 +5,7 @@
+  */
+ 
+ import * as THREE from "three";
+-import { MAP, Team, lanePath } from "@moba/shared";
++import { BOSS_PITS, BUSHES, MAP, SPAWNS, Team, lanePath } from "@moba/shared";
+ 
+ function laneStrip(points: { x: number; y: number }[], width: number, color: number, y = 1): THREE.Group {
+   const group = new THREE.Group();
+@@ -26,6 +26,29 @@ function laneStrip(points: { x: number; y: number }[], width: number, color: num
+   return group;
+ }
+ 
++/** Много одинаковых объектов одним draw call. */
++function scatter(geo: THREE.BufferGeometry, color: number, spots: [number, number, number][], lift: number) {
++  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, flatShading: true }), spots.length);
++  const m = new THREE.Matrix4();
++  spots.forEach(([x, z, s], i) => mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, lift * s, z)));
++  mesh.castShadow = mesh.receiveShadow = true;
++  return mesh;
++}
++
++/** Расстояние от точки до ближайшей линии. */
++function laneDistance(x: number, y: number) {
++  let best = Infinity;
++  for (const lane of ["top", "mid", "bot"] as const) {
++    const p = lanePath(Team.Blue, lane);
++    for (let i = 1; i < p.length; i++) {
++      const a = p[i - 1], dx = p[i].x - a.x, dy = p[i].y - a.y;
++      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
++      best = Math.min(best, Math.hypot(x - a.x - dx * t, y - a.y - dy * t));
++    }
++  }
++  return best;
++}
++
+ export function createMap() {
+   const { width, height, riverWidth, riverAngle } = MAP;
+   const group = new THREE.Group();
+@@ -57,5 +80,51 @@ export function createMap() {
+     }
+   }
+ 
++  // псевдослучайность с фиксированным зерном: лес одинаков у всех
++  let seed = 7;
++  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
++
++  const trees: [number, number, number][] = [];
++  const rocks: [number, number, number][] = [];
++  for (let x = 120; x < width; x += 210) {
++    for (let y = 120; y < height; y += 210) {
++      const px = x + rnd() * 100 - 50, py = y + rnd() * 100 - 50, size = 0.7 + rnd() * 0.6;
++      const river = Math.abs(px - py) / Math.SQRT2 < riverWidth / 2 + 60;
++      const busy = laneDistance(px, py) < 320 ||
++        [...BUSHES, ...BOSS_PITS].some((c) => Math.hypot(px - c.x, py - c.y) < 420) ||
++        Object.values(SPAWNS).some((c) => Math.hypot(px - c.x, py - c.y) < 1300);
++      if (busy) continue;
++      if (river) { if (rnd() < 0.15) rocks.push([px, py, size * 0.6]); }
++      else if (rnd() < 0.55) trees.push([px, py, size]);
++    }
++  }
++  group.add(
++    scatter(new THREE.CylinderGeometry(10, 16, 70, 6), 0x5b3a21, trees, 35),
++    scatter(new THREE.ConeGeometry(70, 170, 7), 0x1f6b3a, trees, 145),
++    scatter(new THREE.DodecahedronGeometry(45), 0x7b8794, rocks, 20),
++  );
++
++  const leaves: [number, number, number][] = [];
++  for (const b of BUSHES) {
++    for (let i = 0; i < 26; i++) {
++      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * b.radius * 0.9;
++      leaves.push([b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 0.7 + rnd() * 0.6]);
++    }
++  }
++  const bush = scatter(new THREE.ConeGeometry(34, 75, 5), 0x4d9e3f, leaves, 30);
++  // полупрозрачные, чтобы видеть своего героя внутри
++  Object.assign(bush.material as THREE.Material, { transparent: true, opacity: 0.75 });
++  group.add(bush);
++
++  for (const pit of BOSS_PITS) {
++    const ring = new THREE.Mesh(
++      new THREE.RingGeometry(250, 300, 40),
++      new THREE.MeshBasicMaterial({ color: 0xa855f7 }),
++    );
++    ring.rotation.x = -Math.PI / 2;
++    ring.position.set(pit.x, 4, pit.y);
++    group.add(ring);
++  }
++
+   return group;
+ }
+\ No newline at end of file
+diff --git a/client/src/render/unitView.ts b/client/src/render/unitView.ts
+index cc7fd5f..879c2fa 100644
+--- a/client/src/render/unitView.ts
++++ b/client/src/render/unitView.ts
+@@ -146,7 +146,7 @@ function createCrystal(group: THREE.Group, r: number, color: number) {
+ 
+ export function createUnitView(id: string, unit: Unit, isMe: boolean) {
+   const radius = STRUCTURES.find((s) => s.id === id)?.radius ?? UNIT_RADIUS;
+-  const height = unit.kind === "tower" ? 260 : unit.kind === "crystal" ? 220 : unit.kind === "creep" ? 60 : 90;
++  const height = unit.kind === "tower" ? 260 : unit.kind === "crystal" ? 220 : unit.kind === "creep" ? 60 : unit.kind === "boss" ? 240 : 90;
+   const teamColor = unit.team === Team.Blue ? TEAM_COLOR[Team.Blue] : TEAM_COLOR[Team.Red];
+   const teamMaterial = unit.team === Team.Blue ? mat.blue : mat.red;
+   const creepMaterial = unit.team === Team.Blue ? mat.creepBlue : mat.creepRed;
+@@ -166,6 +166,16 @@ export function createUnitView(id: string, unit: Unit, isMe: boolean) {
+   } else if (unit.kind === "creep") {
+     if (unit.heroId === "melee") animParts = createMeleeCreep(bodyGroup, radius, creepMaterial);
+     else animParts = createRangedCreep(bodyGroup, radius, creepMaterial);
++  } else if (unit.kind === "boss") {
++    const hide = material(0x6b21a8), horn = material(0xfde68a), eye = material(0xff3b3b, 0xff0000);
++    sphere(bodyGroup, hide, 0, 90, 0, 80, 10);
++    sphere(bodyGroup, hide, 0, 170, 45, 48, 8);
++    for (const s of [-1, 1]) {
++      cone(bodyGroup, horn, s * 38, 235, 40, 14, 80);
++      sphere(bodyGroup, eye, s * 18, 180, 90, 8);
++      box(bodyGroup, hide, s * 90, 70, 15, 40, 120, 45);
++      for (let i = 0; i < 3; i++) cone(bodyGroup, horn, s * 30, 165 - i * 35, -55 - i * 8, 12, 50);
++    }
+   } else if (unit.kind === "tower") {
+     createTower(bodyGroup, radius, height, teamMaterial);
+   } else if (unit.kind === "crystal") {
+diff --git a/server/src/sim/World.ts b/server/src/sim/World.ts
+index 2fd77aa..0be4ac2 100644
+--- a/server/src/sim/World.ts
++++ b/server/src/sim/World.ts
+@@ -4,7 +4,8 @@
+  * Зависимости: @moba/shared, systems/*.
+  */
+ 
+-import { GameState, HEROES, SPAWNS, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
++import { GameState, HEROES, SPAWNS, START_GOLD, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
++import { bossSystem } from "./systems/boss";
+ import { buybackSystem, tryBuyback } from "./systems/buyback";
+ import { combatSystem } from "./systems/combat";
+ import { creepSystem } from "./systems/creeps";
+@@ -49,6 +50,7 @@ export class World {
+     const count = [...this.state.units.values()].filter((u) => u.kind === "hero" && u.team === team).length;
+     const pos = heroSpawn(team, count);
+     const unit = new Unit();
++    unit.gold = unit.netWorth = START_GOLD;
+     unit.assign({ kind: "hero", heroId, team, x: pos.x, y: pos.y,
+       hp: stats.maxHp, maxHp: stats.maxHp, mana: stats.maxMana, maxMana: stats.maxMana });
+     this.state.units.set(id, unit);
+@@ -100,6 +102,7 @@ export class World {
+     this.time += dt;
+     respawnSystem.update(this);
+     creepSystem(this, dt);
++    bossSystem(this, dt);
+     movementSystem(this, dt);
+     combatSystem(this, dt);
+     skillsSystem(this, dt);
+diff --git a/server/src/sim/systems/boss.ts b/server/src/sim/systems/boss.ts
+new file mode 100644
+index 0000000..bfb534a
+--- /dev/null
++++ b/server/src/sim/systems/boss.ts
+@@ -0,0 +1,27 @@
++/**
++ * Назначение: Боссы в логовах на реке (появление и возрождение).
++ * Экспорты: bossSystem.
++ * Зависимости: @moba/shared, ../World.
++ */
++
++import { BOSS_FIRST_SEC, BOSS_PITS, BOSS_RESPAWN_SEC, UNITS, Unit } from "@moba/shared";
++import type { World } from "../World";
++
++const timers = new WeakMap<World, number[]>();
++
++export function bossSystem(world: World, dt: number) {
++  let left = timers.get(world);
++  if (!left) timers.set(world, (left = BOSS_PITS.map(() => BOSS_FIRST_SEC)));
++
++  BOSS_PITS.forEach((pit, i) => {
++    const id = `boss_${i}`;
++    if (world.state.units.has(id)) return;
++    left[i] -= dt;
++    if (left[i] > 0) return;
++    left[i] = BOSS_RESPAWN_SEC;
++    const unit = new Unit();
++    const { maxHp } = UNITS.boss;
++    unit.assign({ kind: "boss", team: 2, x: pit.x, y: pit.y, hp: maxHp, maxHp, mana: 0, maxMana: 0 });
++    world.state.units.set(id, unit);
++  });
++}
+diff --git a/server/src/sim/systems/creeps.ts b/server/src/sim/systems/creeps.ts
+index d90a859..e518f27 100644
+--- a/server/src/sim/systems/creeps.ts
++++ b/server/src/sim/systems/creeps.ts
+@@ -24,7 +24,8 @@ function spawnWave(world: World) {
+       const px = -dy / len, py = dx / len;
+ 
+       types.forEach((type, i) => {
+-        const { maxHp } = UNITS[type];
++        // крипы крепчают: +100% HP за 20 минут
++        const maxHp = UNITS[type].maxHp * (1 + world.time / 1200);
+         const off = (i - (types.length - 1) / 2) * 65;
+         const unit = new Unit();
+         unit.assign({
+diff --git a/server/src/sim/systems/economy.ts b/server/src/sim/systems/economy.ts
+index 2ba3d6b..189f3bf 100644
+--- a/server/src/sim/systems/economy.ts
++++ b/server/src/sim/systems/economy.ts
+@@ -4,7 +4,7 @@
+  * Зависимости: @moba/shared, ../World.
+  */
+ 
+-import { goldForKill, xpForKill, xpForLevel, type Unit } from "@moba/shared";
++import { PASSIVE_GOLD, goldForKill, xpForKill, xpForLevel, type Unit } from "@moba/shared";
+ import type { World } from "../World";
+ 
+ /** Начисляет золото и опыт всем вражеским героям за убийство юнита. */
+@@ -33,14 +33,18 @@ function addXp(unit: Unit, amount: number) {
+     unit.level += 1;
+ 
+     // Прибавка к статам за уровень
+-    unit.maxHp += 60;
+-    unit.hp = Math.min(unit.maxHp, unit.hp + 60);
++    unit.maxHp += 90;
++    unit.hp = Math.min(unit.maxHp, unit.hp + 90);
+     unit.maxMana += 30;
+     unit.mana = Math.min(unit.maxMana, unit.mana + 30);
+   }
+ }
+ 
+ /** Тик экономики (пока пустой, но оставлен для будущего пассивного золота). */
+-export function economySystem(_world: World, _dt: number) {
+-  // Пассивный доход и прочее можно добавить позже
++export function economySystem(world: World, dt: number) {
++  for (const unit of world.state.units.values()) {
++    if (unit.kind !== "hero") continue;
++    unit.gold += PASSIVE_GOLD * dt;
++    unit.netWorth += PASSIVE_GOLD * dt;
++  }
+ }
+\ No newline at end of file
+diff --git a/server/src/sim/systems/targeting.ts b/server/src/sim/systems/targeting.ts
+index f4c3822..19b7d39 100644
+--- a/server/src/sim/systems/targeting.ts
++++ b/server/src/sim/systems/targeting.ts
+@@ -4,7 +4,7 @@
+  * Зависимости: @moba/shared, ../World.
+  */
+ 
+-import { STRUCTURES, UNIT_RADIUS, type Unit } from "@moba/shared";
++import { STRUCTURES, UNIT_RADIUS, hiddenInBush, type Unit } from "@moba/shared";
+ import type { World } from "../World";
+ 
+ const radiusOf = (id: string) => STRUCTURES.find((s) => s.id === id)?.radius ?? UNIT_RADIUS;
+@@ -30,6 +30,7 @@ export function findTarget(world: World, meId: string, me: Unit, range: number):
+     if (!canAttack(world, me, id, other)) continue;
+     const d = gap(meId, me, id, other);
+     if (d > range) continue;
++    if (other.kind === "hero" && hiddenInBush(other, [me])) continue;
+ 
+     let score = d;
+ 
+diff --git a/shared/src/data/heroes.ts b/shared/src/data/heroes.ts
+index 1992f86..7b1f505 100644
+--- a/shared/src/data/heroes.ts
++++ b/shared/src/data/heroes.ts
+@@ -2,9 +2,9 @@ import type { HeroId, HeroStats } from "../types";
+ 
+ export const HEROES: Record<HeroId, HeroStats> = {
+   // melee: крепкий, мало маны
+-  warrior: { maxHp: 700, maxMana: 250, hpRegen: 3, manaRegen: 1.5,
++  warrior: { maxHp: 900, maxMana: 250, hpRegen: 3, manaRegen: 1.5,
+     damage: 60, armor: 5, attackRange: 60, moveSpeed: 300 },
+   // ranged: хрупкий, много маны
+-  mage: { maxHp: 480, maxMana: 500, hpRegen: 1.5, manaRegen: 4,
++  mage: { maxHp: 650, maxMana: 500, hpRegen: 1.5, manaRegen: 4,
+     damage: 45, armor: 2, attackRange: 450, moveSpeed: 290 },
+ };
+\ No newline at end of file
+diff --git a/shared/src/data/items.ts b/shared/src/data/items.ts
+index 19c71ae..ebf804a 100644
+--- a/shared/src/data/items.ts
++++ b/shared/src/data/items.ts
+@@ -25,27 +25,27 @@ export const ITEMS: Item[] = [
+     id: "sword",
+     name: "Меч",
+     description: "+20 к урону",
+-    cost: 300,
++    cost: 500,
+     tier: 1,
+     upgradesTo: "long_sword",
+-    upgradeCost: 350,
++    upgradeCost: 1100,
+     damage: 20,
+   },
+   {
+     id: "long_sword",
+     name: "Длинный меч",
+     description: "+45 к урону",
+-    cost: 650,
++    cost: 1600,
+     tier: 2,
+     upgradesTo: "great_sword",
+-    upgradeCost: 600,
++    upgradeCost: 2500,
+     damage: 45,
+   },
+   {
+     id: "great_sword",
+     name: "Великий меч",
+     description: "+90 к урону",
+-    cost: 1250,
++    cost: 4100,
+     tier: 3,
+     damage: 90,
+   },
+@@ -55,27 +55,27 @@ export const ITEMS: Item[] = [
+     id: "shield",
+     name: "Щит",
+     description: "+10 к броне",
+-    cost: 250,
++    cost: 500,
+     tier: 1,
+     upgradesTo: "tower_shield",
+-    upgradeCost: 300,
++    upgradeCost: 1100,
+     armor: 10,
+   },
+   {
+     id: "tower_shield",
+     name: "Башенный щит",
+     description: "+25 к броне",
+-    cost: 550,
++    cost: 1600,
+     tier: 2,
+     upgradesTo: "aegis",
+-    upgradeCost: 500,
++    upgradeCost: 2500,
+     armor: 25,
+   },
+   {
+     id: "aegis",
+     name: "Эгида",
+     description: "+50 к броне, +200 HP",
+-    cost: 1050,
++    cost: 4100,
+     tier: 3,
+     armor: 50,
+     hp: 200,
+@@ -86,27 +86,27 @@ export const ITEMS: Item[] = [
+     id: "staff",
+     name: "Посох",
+     description: "+100 маны",
+-    cost: 200,
++    cost: 500,
+     tier: 1,
+     upgradesTo: "arcane_staff",
+-    upgradeCost: 300,
++    upgradeCost: 1100,
+     mana: 100,
+   },
+   {
+     id: "arcane_staff",
+     name: "Волшебный посох",
+     description: "+250 маны",
+-    cost: 500,
++    cost: 1600,
+     tier: 2,
+     upgradesTo: "void_staff",
+-    upgradeCost: 500,
++    upgradeCost: 2500,
+     mana: 250,
+   },
+   {
+     id: "void_staff",
+     name: "Посох пустоты",
+     description: "+500 маны",
+-    cost: 1000,
++    cost: 4100,
+     tier: 3,
+     mana: 500,
+   },
+@@ -116,17 +116,17 @@ export const ITEMS: Item[] = [
+     id: "boots",
+     name: "Сапоги",
+     description: "+40 к скорости",
+-    cost: 200,
++    cost: 500,
+     tier: 1,
+     upgradesTo: "travel_boots",
+-    upgradeCost: 250,
++    upgradeCost: 900,
+     moveSpeed: 40,
+   },
+   {
+     id: "travel_boots",
+     name: "Ботинки путешественника",
+     description: "+90 к скорости",
+-    cost: 450,
++    cost: 1400,
+     tier: 2,
+     moveSpeed: 90,
+   },
+diff --git a/shared/src/data/map.ts b/shared/src/data/map.ts
+index 831fead..a8c10da 100644
+--- a/shared/src/data/map.ts
++++ b/shared/src/data/map.ts
+@@ -25,20 +25,20 @@ export interface StructureSpec extends Circle {
+ }
+ 
+ export const MAP = {
+-  width: 4000,
+-  height: 4000,
+-  riverWidth: 320,
++  width: 9000,
++  height: 9000,
++  riverWidth: 520,
+   riverAngle: -Math.PI / 4,
+ };
+ 
+ export const SPAWNS: Record<Team, Point> = {
+-  [Team.Blue]: { x: 260, y: 3740 },
+-  [Team.Red]: { x: 3740, y: 260 },
++  [Team.Blue]: { x: 350, y: 8650 },
++  [Team.Red]: { x: 8650, y: 350 },
+ };
+ 
+ const BASES: Record<Team, Point> = {
+-  [Team.Blue]: { x: 520, y: 3480 },
+-  [Team.Red]: { x: 3480, y: 520 },
++  [Team.Blue]: { x: 700, y: 8300 },
++  [Team.Red]: { x: 8300, y: 700 },
+ };
+ 
+ export function heroSpawn(team: Team, index: number): Point {
+@@ -57,17 +57,17 @@ export function lanePath(team: Team, lane: LaneName): Point[] {
+   const blue = team === Team.Blue;
+   if (lane === "top") {
+     return blue
+-      ? [{ x: 520, y: 3480 }, { x: 520, y: 520 }, { x: 3480, y: 520 }]
+-      : [{ x: 3480, y: 520 }, { x: 520, y: 520 }, { x: 520, y: 3480 }];
++      ? [{ x: 700, y: 8300 }, { x: 700, y: 700 }, { x: 8300, y: 700 }]
++      : [{ x: 8300, y: 700 }, { x: 700, y: 700 }, { x: 700, y: 8300 }];
+   }
+   if (lane === "bot") {
+     return blue
+-      ? [{ x: 520, y: 3480 }, { x: 3480, y: 3480 }, { x: 3480, y: 520 }]
+-      : [{ x: 3480, y: 520 }, { x: 3480, y: 3480 }, { x: 520, y: 3480 }];
++      ? [{ x: 700, y: 8300 }, { x: 8300, y: 8300 }, { x: 8300, y: 700 }]
++      : [{ x: 8300, y: 700 }, { x: 8300, y: 8300 }, { x: 700, y: 8300 }];
+   }
+   return blue
+-    ? [{ x: 520, y: 3480 }, { x: 3480, y: 520 }]
+-    : [{ x: 3480, y: 520 }, { x: 520, y: 3480 }];
++    ? [{ x: 700, y: 8300 }, { x: 8300, y: 700 }]
++    : [{ x: 8300, y: 700 }, { x: 700, y: 8300 }];
+ }
+ 
+ function pointOnPath(path: Point[], f: number): Point {
+@@ -103,36 +103,42 @@ const side = (team: Team): StructureSpec[] => {
+     x: base.x,
+     y: base.y,
+     radius: 110,
+-    maxHp: 6000,
++    maxHp: 12000,
+   });
+ 
+   const dirX = team === Team.Blue ? 1 : -1;
+   const dirY = team === Team.Blue ? -1 : 1;
+   out.push({
+     id: `tower_t4_a_${team}`, kind: "tower", team, tier: 4,
+-    x: base.x + dirX * 280, y: base.y, radius: 70, maxHp: 2500,
++    x: base.x + dirX * 280, y: base.y, radius: 70, maxHp: 6000,
+   });
+   out.push({
+     id: `tower_t4_b_${team}`, kind: "tower", team, tier: 4,
+-    x: base.x, y: base.y + dirY * 280, radius: 70, maxHp: 2500,
++    x: base.x, y: base.y + dirY * 280, radius: 70, maxHp: 6000,
+   });
+ 
+   for (const lane of ["top", "mid", "bot"] as const) {
+     const path = lanePath(team, lane);
+     // T2 ближе к базе (0.14), T1 дальше (0.30) — вражеские T1 не достают друг друга
+-    const t2 = pointOnPath(path, 0.14);
+-    const t1 = pointOnPath(path, 0.30);
++    const t2 = pointOnPath(path, 0.22);
++    const t1 = pointOnPath(path, 0.34);
+ 
+     out.push({
+       id: `tower_t1_${lane}_${team}`, kind: "tower", team, lane, tier: 1,
+-      x: t1.x, y: t1.y, radius: 70, maxHp: 1600,
++      x: t1.x, y: t1.y, radius: 70, maxHp: 4000,
+     });
+     out.push({
+       id: `tower_t2_${lane}_${team}`, kind: "tower", team, lane, tier: 2,
+-      x: t2.x, y: t2.y, radius: 70, maxHp: 2000,
++      x: t2.x, y: t2.y, radius: 70, maxHp: 5000,
+       guard: `tower_t1_${lane}_${team}`,
+     });
+ 
++    out.push({
++      id: `tower_t3_${lane}_${team}`, kind: "tower", team, lane, tier: 3,
++      ...pointOnPath(path, 0.12), radius: 70, maxHp: 6000,
++      guard: `tower_t2_${lane}_${team}`,
++    });
++
+     const br = pointOnPath(path, 0.07);
+     const next = pointOnPath(path, 0.10);
+     const dx = next.x - br.x, dy = next.y - br.y;
+@@ -141,13 +147,13 @@ const side = (team: Team): StructureSpec[] => {
+ 
+     out.push({
+       id: `barracks_melee_${lane}_${team}`, kind: "barracks", team, lane,
+-      x: br.x + nx * 90, y: br.y + ny * 90, radius: 50, maxHp: 1400,
+-      guard: `tower_t2_${lane}_${team}`,
++      x: br.x + nx * 90, y: br.y + ny * 90, radius: 50, maxHp: 4000,
++      guard: `tower_t3_${lane}_${team}`,
+     });
+     out.push({
+       id: `barracks_ranged_${lane}_${team}`, kind: "barracks", team, lane,
+-      x: br.x - nx * 90, y: br.y - ny * 90, radius: 50, maxHp: 1400,
+-      guard: `tower_t2_${lane}_${team}`,
++      x: br.x - nx * 90, y: br.y - ny * 90, radius: 50, maxHp: 4000,
++      guard: `tower_t3_${lane}_${team}`,
+     });
+   }
+ 
+@@ -157,4 +163,25 @@ const side = (team: Team): StructureSpec[] => {
+ export const STRUCTURES: StructureSpec[] = [...side(Team.Blue), ...side(Team.Red)];
+ 
+ export const aliveObstacles = (units: { has(id: string): boolean }) =>
+-  STRUCTURES.filter((s) => units.has(s.id));
+\ No newline at end of file
++  STRUCTURES.filter((s) => units.has(s.id));
++
++/** Логова боссов на реке. */
++export const BOSS_PITS: Point[] = [{ x: 2900, y: 2900 }, { x: 6100, y: 6100 }];
++
++/** Кусты: прячут героя от врагов. Вторая половина зеркальна первой. */
++export const BUSHES: Circle[] = [
++  [1050, 3600], [1050, 5600], [2100, 6100], [3100, 6700], [3600, 8000], [5600, 8000],
++  [3000, 5200], [3900, 4400], [2000, 4300], [2500, 2350],
++].flatMap(([x, y]) => [{ x, y, radius: 190 }, { x: 9000 - x, y: 9000 - y, radius: 190 }]);
++
++/** Виден ли юнит с позиции команды, у которой есть перечисленные наблюдатели. */
++export function hiddenInBush(target: Point, watchers: Iterable<Point & { hp: number }>): boolean {
++  const bush = BUSHES.find((b) => Math.hypot(target.x - b.x, target.y - b.y) < b.radius);
++  if (!bush) return false;
++  for (const w of watchers) {
++    if (w.hp <= 0) continue;
++    if (Math.hypot(w.x - target.x, w.y - target.y) < 200) return false;
++    if (Math.hypot(w.x - bush.x, w.y - bush.y) < bush.radius) return false;
++  }
++  return true;
++}
+diff --git a/shared/src/data/units.ts b/shared/src/data/units.ts
+index ec18034..876d246 100644
+--- a/shared/src/data/units.ts
++++ b/shared/src/data/units.ts
+@@ -13,11 +13,12 @@ export interface CombatStats {
+ }
+ 
+ export const UNITS = {
+-  melee: { maxHp: 320, damage: 22, armor: 1, attackRange: 40, cooldown: 1, moveSpeed: 180 },
+-  ranged: { maxHp: 220, damage: 30, armor: 0, attackRange: 320, cooldown: 1.2, moveSpeed: 180 },
+-  tower: { maxHp: 0, damage: 90, armor: 25, attackRange: 620, cooldown: 1, moveSpeed: 0 },
+-  crystal: { maxHp: 0, damage: 80, armor: 25, attackRange: 520, cooldown: 1, moveSpeed: 0 },
++  melee: { maxHp: 550, damage: 22, armor: 1, attackRange: 40, cooldown: 1, moveSpeed: 280 },
++  ranged: { maxHp: 350, damage: 30, armor: 0, attackRange: 320, cooldown: 1.2, moveSpeed: 280 },
++  tower: { maxHp: 0, damage: 160, armor: 25, attackRange: 620, cooldown: 1, moveSpeed: 0 },
++  crystal: { maxHp: 0, damage: 140, armor: 25, attackRange: 520, cooldown: 1, moveSpeed: 0 },
+   barracks: { maxHp: 0, damage: 0, armor: 20, attackRange: 0, cooldown: 1, moveSpeed: 0 },
++  boss: { maxHp: 5000, damage: 120, armor: 15, attackRange: 260, cooldown: 1.2, moveSpeed: 0 },
+ } satisfies Record<string, CombatStats>;
+ 
+ export const WAVE = { first: 5, every: 30, melee: 3, ranged: 1 };
+diff --git a/shared/src/formulas.ts b/shared/src/formulas.ts
+index d274a20..c782e91 100644
+--- a/shared/src/formulas.ts
++++ b/shared/src/formulas.ts
+@@ -19,21 +19,18 @@ export const canCast = (mana: number, cost: number): boolean => mana >= cost;
+ export const RESPAWN_SEC = 15;
+ 
+ /** Таблица времени респавна по уровню (как в Dota 2). */
+-const RESPAWN_TABLE = [
+-  0, 12, 15, 18, 21, 24, 26, 28, 30, 32, 34, 36, 44, 46, 48, 50, 52, 54, 65, 70, 75, 80, 85, 90, 95, 100,
+-];
+ 
+-/** Время респавна по уровню героя (12с на 1 ур., 100с на 25+ ур.). */
++/** Время респавна по уровню героя (9с на 1 ур., 60с на 18). */
+ export function respawnTimeForLevel(level: number): number {
+   const lvl = Math.max(1, Math.min(25, Math.floor(level)));
+-  return RESPAWN_TABLE[lvl];
++  return 6 + lvl * 3;
+ }
+ 
+ /** Штраф к следующему респавну после байбека. */
+ export const BUYBACK_PENALTY_SEC = 25;
+ 
+ /** Кулдаун байбека. */
+-export const BUYBACK_COOLDOWN_SEC = 480;
++export const BUYBACK_COOLDOWN_SEC = 360;
+ 
+ /** Стоимость байбека: floor(200 + NetWorth / 13). */
+ export function buybackCost(netWorth: number): number {
+@@ -43,8 +40,10 @@ export function buybackCost(netWorth: number): number {
+ /** Сколько золота даёт убийство */
+ export function goldForKill(kind: string): number {
+   if (kind === "hero") return 300;
+-  if (kind === "creep") return 25;
+-  if (kind === "tower") return 150;
++  if (kind === "creep") return 8;
++  if (kind === "boss") return 300;
++  if (kind === "barracks") return 150;
++  if (kind === "tower") return 250;
+   if (kind === "crystal") return 500;
+   return 0;
+ }
+@@ -52,12 +51,17 @@ export function goldForKill(kind: string): number {
+ /** Сколько опыта даёт убийство */
+ export function xpForKill(kind: string): number {
+   if (kind === "hero") return 200;
+-  if (kind === "creep") return 40;
++  if (kind === "creep") return 14;
++  if (kind === "boss") return 500;
+   if (kind === "tower") return 100;
+   return 0;
+ }
+ 
+ /** Сколько опыта нужно для перехода на следующий уровень */
+ export function xpForLevel(level: number): number {
+-  return 100 + level * 50;
+-}
+\ No newline at end of file
++  return 150 + level * 70;
++}
++export const START_GOLD = 600;
++export const PASSIVE_GOLD = 2; // в секунду
++export const BOSS_FIRST_SEC = 240;
++export const BOSS_RESPAWN_SEC = 300;

@@ -24,7 +24,8 @@ function spawnWave(world: World) {
       const px = -dy / len, py = dx / len;
 
       types.forEach((type, i) => {
-        const { maxHp } = UNITS[type];
+        // крипы крепчают: +100% HP за 20 минут
+        const maxHp = UNITS[type].maxHp * (1 + world.time / 1200);
         const off = (i - (types.length - 1) / 2) * 65;
         const unit = new Unit();
         unit.assign({

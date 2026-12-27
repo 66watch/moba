@@ -21,8 +21,11 @@ import { createUnitView } from "./render/unitView";
 import { createEndScreen } from "./ui/endScreen";
 import { createHud } from "./ui/hud";
 import { createInventory } from "./ui/inventory";
+import { createMinimap } from "./ui/minimap";
 import { createMainMenu } from "./ui/mainMenu";
 import { createShop } from "./ui/shop";
+
+import { SKILLS, hiddenInBush, type HeroId } from "@moba/shared";
 
 async function start() {
   const store = createSettingsStore();
@@ -30,7 +33,7 @@ async function start() {
   const audio = createAudioEngine(store);
   const playStateSounds = createSoundEvents(audio);
 
-  const heroId = await new Promise<"warrior" | "mage">((resolve) => {
+  const heroId = await new Promise<HeroId>((resolve) => {
     createMainMenu({
       onStart: (id) => resolve(id),
     });
@@ -57,6 +60,7 @@ async function start() {
   const castFx = createCastFx();
   const lobby = createLobby(() => room.send("ready"));
   const hud = createHud();
+  const minimap = createMinimap();
   const inventory = createInventory();
   const shop = createShop({
     onBuy: (itemId) => room.send("buy", { itemId }),
@@ -109,6 +113,13 @@ async function start() {
       const uz = own?.y ?? interp.value(unit, "y");
       view.update(ux, uz, unit, dt);
 
+      // враг в кустах не виден, пока никто из наших не подошёл
+      const myTeam = room.state.units.get(room.sessionId)?.team;
+      if (unit.kind === "hero" && unit.team !== myTeam &&
+          hiddenInBush(unit, [...room.state.units.values()].filter((u) => u.team === myTeam))) {
+        view.root.visible = false;
+      }
+
       // Трассеры у всех, кто атакует (герои, крипы, башни, кристаллы)
       if (unit.targetId && unit.attackSeq !== lastSeq.get(id)) {
         lastSeq.set(id, unit.attackSeq);
@@ -128,15 +139,15 @@ async function start() {
         const heroKind = unit.heroId;
         const pos = { x: ux, y: uz };
 
-        if (heroKind === "warrior") {
-          if (slot === 0) castFx.spawnDash(pos, 0xfbbf24);
-          if (slot === 1) castFx.spawnRing(pos, 0xf97316, 150);
-          if (slot === 2) castFx.spawnRing(pos, 0x22c55e, 120);
-        } else {
-          if (slot === 0) castFx.spawnBall(pos, { x: unit.castX, y: unit.castY }, 0xf97316);
-          if (slot === 1) castFx.spawnDash(pos, 0x8b5cf6);
-          if (slot === 2) castFx.spawnRing({ x: unit.castX, y: unit.castY }, 0xf43f5e, 180);
-        }
+        const skill = SKILLS[heroKind as HeroId][slot];
+        const color = { warrior: 0xf97316, mage: 0x8b5cf6, archer: 0x22c55e,
+          paladin: 0xfacc15, assassin: 0xf43f5e }[heroKind as HeroId];
+        const aim = { x: unit.castX, y: unit.castY };
+        const radius = skill.radius ?? 150;
+        if (skill.kind === "projectile") castFx.spawnBall(pos, aim, color);
+        else if (skill.kind === "dash") castFx.spawnDash(pos, color);
+        else if (skill.kind === "heal") castFx.spawnRing(pos, 0x4ade80, 130);
+        else castFx.spawnRing(skill.range <= radius ? pos : aim, color, radius);
       }
     });
 
@@ -146,16 +157,17 @@ async function start() {
       views.delete(id);
     }
 
-    setTargets([...views.entries()].map(([id, v]) => ({ id, mesh: v.root })));
+    setTargets([...views.entries()].filter(([, v]) => v.root.visible).map(([id, v]) => ({ id, mesh: v.root })));
 
     const me = room.state.units?.get(room.sessionId) ?? null;
-    const myHeroId = (me?.heroId as "warrior" | "mage") ?? heroId;
+    const myHeroId = (me?.heroId as HeroId) ?? heroId;
     const phase = room.state.phase;
     const rawWinner = room.state.winner;
     const winner = phase === "ended" && rawWinner !== 255 ? (rawWinner as 0 | 1) : null;
     const timeSec = (performance.now() - startTime) / 1000;
 
     lobby.update(room.state);
+    minimap.update(room.state, room.sessionId);
     hud.update({ timeSec, me, heroId: myHeroId, winner });
     inventory.update({ me });
     shop.update({ me, timeSec });
