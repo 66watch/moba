@@ -19,10 +19,10 @@ export interface MoveCommand extends Point {
 
 /** Применяет кадр ввода к герою. Один код на сервере и в prediction. */
 export function applyMoveInput(
-  unit: Point, heroId: string, cmd: MoveCommand, dt: number, obstacles: readonly Circle[],
+  unit: Point, heroId: string, cmd: MoveCommand, dt: number, obstacles: readonly Circle[], bonusSpeed = 0,
 ) {
   if (!cmd.active || !Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
-  const speed = HEROES[heroId as HeroId].moveSpeed;
+  const speed = HEROES[heroId as HeroId].moveSpeed + bonusSpeed;
   const next = stepMovement(unit, cmd, speed, dt, obstacles);
   unit.x = next.x;
   unit.y = next.y;

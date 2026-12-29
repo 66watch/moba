@@ -15,7 +15,7 @@ export function createPrediction(room: Room<any, GameState>, predict: Predict<Ga
         input,
         fields: ["x", "y"],
         step: (ctx, state, cmd) => {
-          if (me!.hp > 0) applyMoveInput(state, me!.heroId, cmd, ctx.dt, aliveObstacles(room.state.units));
+          if (me!.hp > 0) applyMoveInput(state, me!.heroId, me!.stun ? { ...cmd, active: false } : cmd, ctx.dt, aliveObstacles(room.state.units), me!.bonusMoveSpeed);
         },
       });
     }

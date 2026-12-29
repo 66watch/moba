@@ -22,6 +22,18 @@ export const Unit = schema({
   qCd: t.float32().default(0),
   wCd: t.float32().default(0),
   eCd: t.float32().default(0),
+  rCd: t.float32().default(0),
+  qLvl: t.uint8().default(0),
+  wLvl: t.uint8().default(0),
+  eLvl: t.uint8().default(0),
+  rLvl: t.uint8().default(0),
+  tpCd: t.float32().default(0),
+  stun: t.float32().default(0),
+  wardCd: t.float32().default(0),
+  t10: t.uint8().default(0), // таланты: 0 не выбран, 1 или 2
+  t15: t.uint8().default(0),
+  dragon: t.uint8().default(0), // убитые драконы: +8% урона за каждого
+  itemCds: t.string().default(""), // "id:секунды,..."
   castSeq: t.uint8().default(0),
   castSlot: t.uint8().default(0),
   castX: t.float32().default(0), // куда направлен последний каст
@@ -29,6 +41,9 @@ export const Unit = schema({
   gold: t.float32().default(0),
   xp: t.float32().default(0),
   level: t.uint8().default(1),
+  deaths: t.uint8().default(0),
+  recall: t.float32().default(0), // секунд до телепорта на базу
+  buff: t.float32().default(0), // секунд усиления от босса
   bonusDamage: t.float32().default(0),
   bonusArmor: t.float32().default(0),
   bonusMoveSpeed: t.float32().default(0),

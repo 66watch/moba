@@ -75,20 +75,6 @@ function nextWaypoint(id: string, unit: Point & { team: number }): Point | null 
   return null;
 }
 
-/** Ближайшая вражеская постройка в радиусе атаки. */
-function findStructureInRange(world: World, id: string, unit: Unit, range: number): string {
-  let best = "", bestD = Infinity;
-  for (const [sid, s] of world.state.units) {
-    if (s.team === unit.team || s.hp <= 0) continue;
-    if (s.kind !== "tower" && s.kind !== "crystal" && s.kind !== "barracks") continue;
-    const spec = STRUCTURES.find((x) => x.id === sid);
-    if (spec?.guard && world.state.units.has(spec.guard)) continue;
-    const d = gap(id, unit, sid, s);
-    if (d <= range && d < bestD) { bestD = d; best = sid; }
-  }
-  return best;
-}
-
 export function creepSystem(world: World, dt: number) {
   if (wavesBy(world.time) > wavesBy(world.time - dt)) spawnWave(world);
 
@@ -96,19 +82,19 @@ export function creepSystem(world: World, dt: number) {
   for (const [id, unit] of world.state.units) {
     if (unit.kind !== "creep") continue;
 
-    const stats = UNITS[unit.heroId as "melee" | "ranged"];
+    const stats = UNITS[unit.heroId as string as "melee" | "ranged" | "giant"];
 
-    // 1) враг (герой/крип) в радиусе атаки
-    const targetId = findTarget(world, id, unit, stats.attackRange);
-    if (targetId) {
-      world.intents.set(id, { attackId: targetId, moved: false });
-      continue;
-    }
-
-    // 2) вражеская постройка в радиусе атаки
-    const structId = findStructureInRange(world, id, unit, stats.attackRange);
-    if (structId) {
-      world.intents.set(id, { attackId: structId, moved: false });
+    // враг рядом: подходим и бьём, только потом идём дальше по линии
+    const targetId = findTarget(world, id, unit, AGGRO_RADIUS);
+    const target = world.state.units.get(targetId);
+    if (target) {
+      const inRange = gap(id, unit, targetId, target) <= stats.attackRange;
+      world.intents.set(id, { attackId: inRange ? targetId : "", moved: !inRange });
+      if (!inRange) {
+        const step = stepMovement(unit, target, stats.moveSpeed, dt, obstacles);
+        unit.x = step.x;
+        unit.y = step.y;
+      }
       continue;
     }
 

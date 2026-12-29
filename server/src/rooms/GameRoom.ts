@@ -5,19 +5,22 @@
  */
 
 import { Room, type Client } from "colyseus";
-import { applyMoveInput, GameState, HEROES, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, Team, type HeroId } from "@moba/shared";
+import { applyMoveInput, GameState, HEROES, MAX_PLAYERS, MoveInput, PATCH_RATE, TICK_RATE, TEAM_SIZE, canLearn, RANK_KEYS, heroSpawn, Team, type HeroId } from "@moba/shared";
 import { World } from "../sim/World";
+import { startRecall, startTeleport } from "../sim/systems/recall";
+import { useItem } from "../sim/systems/activeItems";
+import { registerSocial } from "./social";
 import { BotManager } from "../bots/BotManager";
 
 const MAX_CREDIT = 6;
-const LOBBY_TIME = 10;
+const LOBBY_TIME = 180;
 
 export class GameRoom extends Room {
   maxClients = MAX_PLAYERS;
   patchRate = 1000 / PATCH_RATE;
   state = new GameState();
   inputs = this.defineInput(MoveInput);
-  private world = new World(this.state);
+  world = new World(this.state);
   private bots = new BotManager(this.world);
   private credit = new Map<string, number>();
   private started = false;
@@ -30,12 +33,18 @@ export class GameRoom extends Room {
     this.onMessage("chooseHero", (client, msg: { heroId?: HeroId }) => {
       if (!msg?.heroId || !Object.keys(HEROES).includes(msg.heroId)) return;
       const unit = this.state.units.get(client.sessionId);
-      if (!unit) return;
+      if (!unit || this.state.phase !== "lobby") return;
       this.world.applyHeroChoice(unit, msg.heroId);
-      if (!this.started) {
-        this.started = true;
-        this.startGame();
-      }
+    });
+
+    this.onMessage("switchTeam", (client) => {
+      const unit = this.state.units.get(client.sessionId);
+      if (!unit || this.state.phase !== "lobby") return;
+      const team = unit.team === Team.Blue ? Team.Red : Team.Blue;
+      const count = [...this.state.units.values()].filter((u) => u.kind === "hero" && u.team === team).length;
+      if (count >= TEAM_SIZE) return;
+      Object.assign(unit, heroSpawn(team, count));
+      unit.team = team;
     });
 
     this.onMessage("ready", () => {
@@ -50,6 +59,30 @@ export class GameRoom extends Room {
       if (!msg || typeof msg.slot !== "number") return;
       if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
       this.world.tryCast(client.sessionId, msg.slot, msg.x!, msg.y!);
+    });
+
+    this.onMessage("useItem", (client, msg: { slot?: number; x?: number; y?: number }) => {
+      if (this.state.phase !== "game" || !Number.isInteger(msg?.slot)) return;
+      if (!Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+      useItem(this.world, client.sessionId, msg.slot!, { x: msg.x!, y: msg.y! });
+    });
+    registerSocial(this);
+
+
+    this.onMessage("learn", (client, msg: { slot?: number }) => {
+      const unit = this.state.units.get(client.sessionId);
+      if (unit && this.state.phase === "game" && canLearn(unit, msg?.slot ?? -1)) unit[RANK_KEYS[msg.slot!]] += 1;
+    });
+
+    this.onMessage("teleport", (client, msg: { x?: number; y?: number }) => {
+      const unit = this.state.units.get(client.sessionId);
+      if (!unit || this.state.phase !== "game" || !Number.isFinite(msg?.x) || !Number.isFinite(msg?.y)) return;
+      startTeleport(this.world, unit, { x: msg.x!, y: msg.y! });
+    });
+
+    this.onMessage("recall", (client) => {
+      const unit = this.state.units.get(client.sessionId);
+      if (unit && this.state.phase === "game") startRecall(unit);
     });
 
     this.onMessage("buyback", (client) => {
@@ -108,18 +141,8 @@ export class GameRoom extends Room {
       credit--;
       if (unit.hp <= 0) continue;
 
-      let targetX = cmd.x;
-      let targetY = cmd.y;
-      if (cmd.attackId) {
-        const target = this.state.units.get(cmd.attackId);
-        if (target && target.hp > 0) {
-          targetX = target.x;
-          targetY = target.y;
-        }
-      }
-
       const { x, y } = unit;
-      applyMoveInput(unit, unit.heroId, { active: cmd.active, x: targetX, y: targetY }, dt, this.world.obstacles);
+      applyMoveInput(unit, unit.heroId, { active: cmd.active && !unit.stun, x: cmd.x, y: cmd.y }, dt, this.world.obstacles, unit.bonusMoveSpeed);
       const moved = Math.hypot(unit.x - x, unit.y - y) > 0.5;
       this.world.intents.set(id, { attackId: cmd.attackId ?? "", moved });
     }

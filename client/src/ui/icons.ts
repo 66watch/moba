@@ -36,10 +36,32 @@ const boots: Art = (m, a, t) =>
   <path d="M20 55h37M22 18h17M39 38l-8 4" stroke="${a}" stroke-width="4"/>
   ${t ? `<path d="M23 32Q8 31 5 17q10 7 18 6M22 40Q11 42 7 34q8 2 15-1" fill="${m}"/>` : ""}`;
 
+const fang: Art = (m, a) =>
+  `<path d="M14 14q18 8 36 0-2 26-12 40-1-18-6-26-6 8-7 26Q15 40 14 14z" fill="${m}" stroke="${a}" stroke-width="2"/><path d="M41 55q-5 7 0 8t0-8z" fill="#ef4444"/>`;
+
+const glove: Art = (m, a) =>
+  `<path d="M22 54V34l-7-9q3-5 9 2V14h5v14-18h6v18-15h6v16-10h5v26l-6 9z" fill="${m}" stroke="${a}" stroke-width="2"/><path d="M5 40h10M3 47h13M7 54h9" stroke="${a}" stroke-width="3"/>`;
+
+const dagger: Art = (m, a) =>
+  `<path d="M52 8L44 30 30 44l-10-10 14-14z" fill="${m}" stroke="#fff"/><path d="M15 33l16 16M21 43L11 53" stroke="${a}" stroke-width="6"/>${gem(46, 48, a)}`;
+
+const potion = (liquid: string): Art => (m) =>
+  `<path d="M26 10h12v12q14 7 13 19c-1 11-9 15-19 15S14 52 13 41q-1-12 13-19z" fill="none" stroke="${m}" stroke-width="3"/><path d="M16 39h32q1 14-16 14T16 39z" fill="${liquid}"/><path d="M25 7h14v5H25z" fill="#a16207"/>`;
+
+const wand: Art = (m, a, t) =>
+  `<path d="M14 54L38 28" stroke="${m}" stroke-width="7" stroke-linecap="round"/><path d="M40 6l-6 17h9l-8 17 21-22h-10l8-12z" fill="#ef4444" stroke="${a}" stroke-width="2"/>${Array.from({ length: t + 1 }, (_, i) => gem(30 + i * 10, 55, a)).join("")}`;
+
+const ring: Art = (m, a) =>
+  `<circle cx="32" cy="38" r="15" fill="none" stroke="${a}" stroke-width="7"/>${gem(32, 20, "#22c55e")}`;
+
 const ITEM_ART: Record<string, [Art, number]> = {
   sword: [sword, 0], long_sword: [sword, 1], great_sword: [sword, 2],
   shield: [shield, 0], tower_shield: [shield, 1], aegis: [shield, 2],
   staff: [staff, 0], arcane_staff: [staff, 1], void_staff: [staff, 2],
+  vampire: [fang, 2], glove: [glove, 1], dagger: [dagger, 2],
+  potion_hp: [potion("#ef4444"), 0], potion_mana: [potion("#3b82f6"), 0], ring: [ring, 0],
+  dagon1: [wand, 0], dagon2: [wand, 1], dagon3: [wand, 2], blink: [dagger, 1], hex: [staff, 2],
+  plate: [shield, 2], berserk: [fang, 1], windblade: [sword, 1],
   boots: [boots, 0], travel_boots: [boots, 1],
 };
 

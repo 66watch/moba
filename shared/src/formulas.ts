@@ -63,6 +63,22 @@ export function xpForKill(kind: string): number {
 export function xpForLevel(level: number): number {
   return 180 + level * 80;
 }
+export const SHOT_SPEED = 1400;
+export const AOE_DELAY = 0.6;
+type Ranks = { level: number; qLvl: number; wLvl: number; eLvl: number; rLvl: number };
+export const RANK_KEYS = ["qLvl", "wLvl", "eLvl", "rLvl"] as const;
+export const TP_COOLDOWN = 90;
+
+export const skillPoints = (u: Ranks) => u.level - u.qLvl - u.wLvl - u.eLvl - u.rLvl;
+
+/** Обычные скиллы: до 4 ранга, не выше половины уровня героя. Ульта: на 6, 11 и 16. */
+export function canLearn(u: Ranks, slot: number): boolean {
+  const key = RANK_KEYS[slot];
+  if (!key || skillPoints(u) <= 0) return false;
+  const rank = u[key];
+  return slot === 3 ? rank < 3 && u.level >= 6 + rank * 5 : rank < 4 && u.level >= rank * 2 + 1;
+}
+
 export const START_GOLD = 500;
 export const PASSIVE_GOLD = 1; // в секунду
 export const BOSS_FIRST_SEC = 240;

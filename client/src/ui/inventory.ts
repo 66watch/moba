@@ -15,8 +15,8 @@ const style = `
 .moba-inventory {
   position: fixed;
   z-index: 1050;
-  left: 315px;
-  bottom: 24px;
+  left: 24px;
+  bottom: 172px;
   display: flex;
   gap: 6px;
   padding: 8px;
@@ -116,6 +116,9 @@ export function createInventory() {
   });
 
   document.body.appendChild(root);
+  // pointerdown: содержимое слотов перерисовывается, обычный click теряется
+  slots.forEach((slot, index) => slot.addEventListener("pointerdown", () =>
+    dispatchEvent(new CustomEvent("use-item", { detail: index }))));
 
   function update(state: InventoryState) {
     const inventory = (state.me?.inventory ?? "")
@@ -152,7 +155,15 @@ export function createInventory() {
 
       // Первые две буквы названия.
       slot.innerHTML = itemIcon(item.id);
-      slot.title = `${item.name}\n${item.description}`;
+      slot.title = `${item.name}\n${item.description}${item.active ? `\nКлавиша ${index + 1}` : ""}`;
+      const left = state.me?.itemCds?.split(",").find((c) => c.startsWith(`${item.id}:`))?.split(":")[1];
+      slot.style.opacity = left ? "0.45" : "1";
+      if (item.active) {
+        const label = document.createElement("b");
+        label.textContent = left ? `${left}с` : String(index + 1);
+        label.style.cssText = "position:absolute;color:#fff;font:bold 13px Arial;text-shadow:0 0 4px #000";
+        slot.appendChild(label);
+      }
     });
   }
 

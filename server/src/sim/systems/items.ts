@@ -29,7 +29,7 @@ export function recalcBonuses(world: World, id: string) {
 
   unit.bonusDamage = bonusDamage;
   unit.bonusArmor = bonusArmor;
-  unit.bonusMoveSpeed = bonusMoveSpeed;
+  unit.bonusMoveSpeed = bonusMoveSpeed + (unit.t15 === 1 ? 50 : 0);
 }
 
 /** Покупка или апгрейд предмета. Возвращает true при успехе. */

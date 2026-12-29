@@ -308,7 +308,7 @@ export function createHud(options: HudOptions = {}) {
   const skillsPanel = document.createElement("div");
   skillsPanel.className = "hud-skills";
 
-  const skillElements = ["Q", "W", "E"].map((slot) => {
+  const skillElements = ["Q", "W", "E", "R"].map((slot) => {
     const element = document.createElement("div");
     element.className = "hud-skill";
 
@@ -389,7 +389,7 @@ export function createHud(options: HudOptions = {}) {
       skillsPanel.style.opacity = dead ? "0.45" : "1";
 
       const skills = SKILLS[heroId];
-      const cooldowns = [me.qCd, me.wCd, me.eCd];
+      const cooldowns = [me.qCd, me.wCd, me.eCd, me.rCd];
 
       skills.forEach((skill, index) => {
         const element = skillElements[index];

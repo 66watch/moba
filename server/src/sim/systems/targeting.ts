@@ -13,6 +13,10 @@ export const gap = (aId: string, a: Unit, bId: string, b: Unit) =>
   Math.hypot(a.x - b.x, a.y - b.y) - radiusOf(aId) - radiusOf(bId);
 
 export function canAttack(world: World, me: Unit, id: string, target: Unit | undefined): target is Unit {
+  if (target?.kind === "rune" || target?.kind === "ward") return false;
+  // крипы линии и лесные монстры друг друга не замечают
+  const wild = (kind?: string) => kind === "neutral" || kind === "boss";
+  if ((me.kind === "creep" && wild(target?.kind)) || (wild(me.kind) && target?.kind === "creep")) return false;
   if (!target || target.team === me.team || target.hp <= 0) return false;
   const guard = STRUCTURES.find((s) => s.id === id)?.guard;
   return !guard || !world.state.units.has(guard);

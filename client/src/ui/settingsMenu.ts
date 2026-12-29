@@ -20,7 +20,7 @@ const FLAGS: [FlagKey, string][] = [
   ["muted", "Выключить звук"],
   ["shadows", "Тени"],
   ["edgeScroll", "Скролл от краёв экрана"],
-  ["lockCamera", "Камера привязана при старте"],
+  ["lockCamera", "Камера закреплена на герое (Y)"],
 ];
 
 export function createSettingsMenu(store: SettingsStore): void {

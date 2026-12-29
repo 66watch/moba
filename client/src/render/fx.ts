@@ -5,6 +5,7 @@
  */
 
 import * as THREE from "three";
+import { SHOT_SPEED } from "@moba/shared";
 import type { Point } from "@moba/shared";
 
 const DURATION = 0.4;
@@ -70,7 +71,7 @@ export function createAttackFx() {
 export function createCastFx() {
   const group = new THREE.Group();
   const rings: { mesh: THREE.Mesh; life: number; maxLife: number; maxScale: number }[] = [];
-  const balls: { mesh: THREE.Mesh; life: number; vel: THREE.Vector3 }[] = [];
+  const balls: { mesh: THREE.Mesh; life: number; vel: THREE.Vector3; blocked?: (x: number, z: number) => boolean }[] = [];
 
   const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({
     color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide,
@@ -94,15 +95,15 @@ export function createCastFx() {
   };
 
   /** Снаряд: крупное ядро со свечением */
-  const spawnBall = (from: Point, to: Point, color: number) => {
+  const spawnBall = (from: Point, to: Point, color: number, blocked?: (x: number, z: number) => boolean) => {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(26, 14, 14), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     mesh.add(new THREE.Mesh(new THREE.SphereGeometry(55, 14, 14), glow(color, 0.8)));
     mesh.position.set(from.x, 80, from.y);
     group.add(mesh);
     const dir = new THREE.Vector3(to.x - from.x, 0, to.y - from.y);
     const dist = dir.length();
-    if (dist > 0.01) dir.normalize().multiplyScalar(1100);
-    balls.push({ mesh, life: Math.max(0.15, dist / 1100), vel: dir });
+    if (dist > 0.01) dir.normalize().multiplyScalar(SHOT_SPEED);
+    balls.push({ mesh, life: dist / SHOT_SPEED, vel: dir, blocked });
   };
 
   /** Рывок: вспышка и кольцо */
@@ -131,6 +132,7 @@ export function createCastFx() {
       const b = balls[i];
       b.life -= dt;
       b.mesh.position.addScaledVector(b.vel, dt);
+      if (b.blocked?.(b.mesh.position.x, b.mesh.position.z)) b.life = 0;
       if (b.life <= 0) {
         b.mesh.children.forEach((c) => { (c as THREE.Mesh).geometry.dispose(); ((c as THREE.Mesh).material as THREE.Material).dispose(); });
         group.remove(b.mesh);

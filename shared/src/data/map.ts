@@ -165,6 +165,17 @@ export const STRUCTURES: StructureSpec[] = [...side(Team.Blue), ...side(Team.Red
 export const aliveObstacles = (units: { has(id: string): boolean }): Circle[] =>
   [...STRUCTURES.filter((s) => units.has(s.id)), ...TREES];
 
+const VISION = 1200;
+
+/** Туман войны: видит ли команда с этими наблюдателями цель. */
+export function canSee(target: Point, watchers: (Point & { hp: number })[]): boolean {
+  return watchers.some((w) => w.hp > 0 && Math.hypot(w.x - target.x, w.y - target.y) < VISION) &&
+    !hiddenInBush(target, watchers);
+}
+
+/** Руны на реке. */
+export const RUNE_SPOTS: Point[] = [{ x: 3750, y: 3750 }, { x: 5250, y: 5250 }];
+
 /** Логова боссов на реке. */
 export const BOSS_PITS: Point[] = [{ x: 2900, y: 2900 }, { x: 6100, y: 6100 }];
 
@@ -187,7 +198,7 @@ export function hiddenInBush(target: Point, watchers: Iterable<Point & { hp: num
 }
 
 /** Лесные лагеря (вторая половина зеркальна первой). */
-export const CAMPS: Point[] = [[1800, 4500], [2200, 5700], [3300, 6900], [4800, 7100]]
+export const CAMPS: Point[] = [[1800, 4500], [2200, 5700], [3300, 6900], [4800, 7100], [4200, 6200], [1500, 2700]]
   .flatMap(([x, y]) => [{ x, y }, { x: 9000 - x, y: 9000 - y }]);
 
 /** Расстояние от точки до ближайшей линии. */

@@ -12,6 +12,7 @@ export const respawnSystem = {
     // на базу переносим сразу: мёртвый скрыт, и клиент не увидит «перелёт»
     Object.assign(unit, SPAWNS[unit.team as Team]);
     unit.targetId = "";
+    unit.deaths += 1;
     world.moveTargets.delete(id);
 
     // Время респавна по уровню + штраф от прошлого байбека

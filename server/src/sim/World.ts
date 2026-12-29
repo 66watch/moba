@@ -4,7 +4,7 @@
  * Зависимости: @moba/shared, systems/*.
  */
 
-import { GameState, HEROES, SPAWNS, START_GOLD, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point } from "@moba/shared";
+import { GameState, HEROES, SPAWNS, START_GOLD, STRUCTURES, Team, Unit, aliveObstacles, heroSpawn, type HeroId, type Point, lanePath, UNITS } from "@moba/shared";
 import { bossSystem } from "./systems/boss";
 import { buybackSystem, tryBuyback } from "./systems/buyback";
 import { combatSystem } from "./systems/combat";
@@ -12,6 +12,8 @@ import { creepSystem } from "./systems/creeps";
 import { awardKill, economySystem } from "./systems/economy";
 import { tryBuyItem } from "./systems/items";
 import { movementSystem } from "./systems/movement";
+import { itemSystem } from "./systems/activeItems";
+import { recallSystem } from "./systems/recall";
 import { regenSystem } from "./systems/regen";
 import { respawnSystem } from "./systems/respawn";
 import { castSkill, skillsSystem } from "./systems/skills";
@@ -64,6 +66,41 @@ export class World {
   kill(id: string, unit: Unit, killerTeam?: number) {
     if (killerTeam !== undefined) awardKill(this, killerTeam, unit.kind);
 
+    if (unit.kind === "hero") {
+      const hunters = [...this.state.units.values()].filter((u) => u.kind === "hero" && u.team === killerTeam);
+      const average = hunters.reduce((n, u) => n + u.netWorth, 0) / (hunters.length || 1);
+      const bounty = Math.floor(Math.max(0, unit.netWorth - average) * 0.08);
+      for (const u of hunters) {
+        u.gold += bounty;
+        u.netWorth += bounty;
+      }
+    }
+    // награды за монстров: лич даёт усиление, дракон урон навсегда, огр и голем бонусы
+    const type = unit.heroId as string;
+    if (unit.kind === "neutral" && (type === "ogre" || type === "golem")) {
+      for (const u of this.state.units.values()) {
+        if (u.kind !== "hero" || u.team !== killerTeam || u.hp <= 0) continue;
+        if (type === "ogre") u.buff = Math.max(u.buff, 45);
+        else u.mana = Math.min(u.maxMana, u.mana + 60);
+      }
+    }
+    // победа над титаном: на сторону команды встаёт гигант и идёт по центру
+    if (type === "titan") {
+      const giant = new Unit();
+      const start = lanePath(killerTeam as Team, "mid")[0];
+      const hp = UNITS.giant.maxHp;
+      giant.assign({ kind: "creep", team: killerTeam, x: start.x, y: start.y, hp, maxHp: hp, mana: 0, maxMana: 0 });
+      giant.heroId = "giant" as Unit["heroId"];
+      this.state.units.set(`creep_mid_${900000 + Math.floor(this.time)}`, giant);
+    }
+    if (type === "dragon") {
+      for (const u of this.state.units.values()) if (u.kind === "hero" && u.team === killerTeam) u.dragon += 1;
+    }
+    if (unit.kind === "boss" && type !== "dragon") {
+      for (const u of this.state.units.values()) {
+        if (u.kind === "hero" && u.team === killerTeam && u.hp > 0) u.buff = 120;
+      }
+    }
     if (unit.kind === "hero") return respawnSystem.die(this, id, unit);
     if (unit.kind === "crystal") {
       this.state.winner = unit.team === Team.Blue ? Team.Red : Team.Blue;
@@ -109,5 +146,7 @@ export class World {
     buybackSystem(this, dt);
     economySystem(this, dt);
     regenSystem(this, dt);
+    recallSystem(this, dt);
+    itemSystem(this, dt);
   }
 }

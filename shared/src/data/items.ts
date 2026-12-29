@@ -17,6 +17,12 @@ export interface Item {
   damage?: number;
   armor?: number;
   moveSpeed?: number;
+  lifesteal?: number;
+  haste?: number;
+  crit?: number;
+  hpRegen?: number;
+  manaRegen?: number;
+  active?: { kind: "nuke" | "blink" | "stun" | "heal" | "mana"; value: number; cooldown: number; range: number; mana: number };
 }
 
 export const ITEMS: Item[] = [
@@ -130,4 +136,18 @@ export const ITEMS: Item[] = [
     tier: 2,
     moveSpeed: 90,
   },
+  { id: "vampire", name: "Клык вампира", description: "+25 урона, 20% вампиризма", cost: 3200, tier: 3, damage: 25, lifesteal: 0.2 },
+  { id: "glove", name: "Перчатки ветра", description: "+40% скорости атаки", cost: 2600, tier: 2, haste: 0.4 },
+  { id: "dagger", name: "Клинок судьбы", description: "+40 урона, 25% крита x2", cost: 4600, tier: 3, damage: 40, crit: 0.25 },
+  { id: "potion_hp", name: "Зелье здоровья", description: "Расходник: +350 HP за 8 с", cost: 75, active: { kind: "heal", value: 350, cooldown: 0, range: 0, mana: 0 } },
+  { id: "potion_mana", name: "Зелье маны", description: "Расходник: +250 маны за 8 с", cost: 75, active: { kind: "mana", value: 250, cooldown: 0, range: 0, mana: 0 } },
+  { id: "dagon1", name: "Дагон 1", description: "Актив: 300 урона по врагу (кд 30 с)", cost: 2700, tier: 1, upgradesTo: "dagon2", upgradeCost: 1300, active: { kind: "nuke", value: 300, cooldown: 30, range: 700, mana: 100 } },
+  { id: "dagon2", name: "Дагон 2", description: "Актив: 450 урона по врагу (кд 30 с)", cost: 4000, tier: 2, upgradesTo: "dagon3", upgradeCost: 1300, active: { kind: "nuke", value: 450, cooldown: 30, range: 700, mana: 100 } },
+  { id: "dagon3", name: "Дагон 3", description: "Актив: 600 урона по врагу (кд 30 с)", cost: 5300, tier: 3, active: { kind: "nuke", value: 600, cooldown: 30, range: 700, mana: 100 } },
+  { id: "blink", name: "Кинжал прыжка", description: "Актив: прыжок к курсору (кд 14 с)", cost: 2300, tier: 2, active: { kind: "blink", value: 0, cooldown: 14, range: 500, mana: 0 } },
+  { id: "hex", name: "Коса оцепенения", description: "Актив: оглушает героя на 1.8 с (кд 40 с)", cost: 4800, tier: 3, mana: 200, active: { kind: "stun", value: 1.8, cooldown: 40, range: 600, mana: 100 } },
+  { id: "ring", name: "Кольцо жизни", description: "+6 HP/с, +3 маны/с", cost: 900, tier: 1, hpRegen: 6, manaRegen: 3 },
+  { id: "plate", name: "Латы титана", description: "+12 брони, +400 HP", cost: 4200, tier: 3, armor: 12, hp: 400 },
+  { id: "berserk", name: "Маска берсерка", description: "+30% скорости атаки, 12% вампиризма", cost: 4000, tier: 3, haste: 0.3, lifesteal: 0.12 },
+  { id: "windblade", name: "Клинок ветра", description: "+30 урона, +30 скорости", cost: 2800, tier: 2, damage: 30, moveSpeed: 30 },
 ];

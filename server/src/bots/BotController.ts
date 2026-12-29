@@ -4,7 +4,8 @@
  * Зависимости: @moba/shared, ../sim/World.
  */
 
-import { AGGRO_RADIUS, STRUCTURES, lanePath, type LaneName, type Point } from "@moba/shared";
+import { chooseTalent } from "../sim/systems/talents";
+import { canLearn, RANK_KEYS, AGGRO_RADIUS, SPAWNS, STRUCTURES, lanePath, type LaneName, type Point } from "@moba/shared";
 import type { World } from "../sim/World";
 
 const SKILL_COOLDOWN = 7;
@@ -21,12 +22,40 @@ export class BotController {
     readonly lane: LaneName,
   ) {}
 
+  private retreating = false;
+  private build = ["boots", "sword", "travel_boots", "long_sword", "glove", "great_sword", "vampire", "aegis"];
+
+  private shop() {
+    if (this.build.length && this.world.tryBuyItem(this.id, this.build[0])) this.build.shift();
+  }
+
   update(dt: number) {
     const unit = this.world.state.units.get(this.id);
     if (!unit || unit.hp <= 0) return;
 
     this.skillTimer -= dt;
     this.moveTimer -= dt;
+    this.shop();
+    const pick = 1 + (this.id.length % 2);
+    chooseTalent(this.world, this.id, 10, pick);
+    chooseTalent(this.world, this.id, 15, pick);
+    // очки прокачки: сначала ульта, потом по очереди
+    const slot = [3, 0, 1, 2].filter((s) => canLearn(unit, s))
+      .sort((a, b) => (a === 3 ? -1 : b === 3 ? 1 : unit[RANK_KEYS[a]] - unit[RANK_KEYS[b]]))[0];
+    if (slot !== undefined) unit[RANK_KEYS[slot]] += 1;
+
+    // мало HP: уходим лечиться на базу по своей линии
+    const health = unit.hp / unit.maxHp;
+    if (health < 0.3) this.retreating = true;
+    if (health > 0.9) this.retreating = false;
+    if (this.retreating) {
+      const path = lanePath(unit.team as 0 | 1, this.lane);
+      const [base, corner] = path;
+      const onFirstLeg = path.length < 3 || Math.abs(corner.x === base.x ? unit.x - base.x : unit.y - base.y) < 400;
+      this.world.moveTargets.set(this.id, onFirstLeg ? SPAWNS[unit.team as 0 | 1] : corner);
+      this.world.intents.set(this.id, { attackId: "", moved: true });
+      return;
+    }
 
     // 1) ближайший враг (герой/крип)
     let nearestId = "";
@@ -44,6 +73,9 @@ export class BotController {
     if (nearestId) {
       this.world.moveTargets.delete(this.id);
       this.world.intents.set(this.id, { attackId: nearestId, moved: false });
+
+      const enemy = this.world.state.units.get(nearestId);
+      if (enemy?.kind === "hero") this.world.tryCast(this.id, 3, enemy.x, enemy.y);
 
       if (this.skillTimer <= 0 && unit.mana >= 40) {
         this.skillTimer = SKILL_COOLDOWN + Math.random() * 4;

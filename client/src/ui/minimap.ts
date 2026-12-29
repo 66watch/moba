@@ -4,15 +4,21 @@
  * Зависимости: @moba/shared.
  */
 
-import { BOSS_PITS, CAMPS, MAP, TREES, Team, hiddenInBush, lanePath, type GameState, type Point } from "@moba/shared";
+import { BOSS_PITS, CAMPS, MAP, TREES, Team, canSee, lanePath, type GameState, type Point } from "@moba/shared";
 
 const SIZE = 230;
 const k = SIZE / MAP.width;
 
-export function createMinimap() {
+export function createMinimap(onLook: (p: Point) => void, onMove: (p: Point) => void) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIZE;
-  canvas.style.cssText = "position:fixed;top:12px;left:12px;z-index:50;border:2px solid #facc15;border-radius:8px;pointer-events:none";
+  canvas.style.cssText = "position:fixed;top:12px;left:12px;z-index:50;border:2px solid #facc15;border-radius:8px;cursor:pointer";
+  const at = (e: MouseEvent) => ({ x: (e.offsetX - 2) / k, y: (e.offsetY - 2) / k });
+  canvas.addEventListener("mousedown", (e) => e.button === 0 && onLook(at(e)));
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    onMove(at(e));
+  });
   document.body.appendChild(canvas);
   const g = canvas.getContext("2d")!;
 
@@ -30,7 +36,11 @@ export function createMinimap() {
     g.stroke();
   };
 
-  const update = (state: GameState, myId: string) => {
+  let hover: Point | null = null;
+  canvas.addEventListener("mousemove", (e) => (hover = at(e)));
+  canvas.addEventListener("mouseleave", () => (hover = null));
+
+  const update = (state: GameState, myId: string, pings: (Point & { until: number })[] = []) => {
     if (!state.units) return;
     g.fillStyle = "#1f3b22";
     g.fillRect(0, 0, SIZE, SIZE);
@@ -44,7 +54,12 @@ export function createMinimap() {
     const allies = [...state.units.values()].filter((u) => u.team === me?.team);
     state.units.forEach((u, id) => {
       if (u.hp <= 0) return;
-      if (u.kind === "hero" && u.team !== me?.team && hiddenInBush(u, allies)) return;
+      if (u.kind === "ward") {
+        if (u.team === me?.team) dot(u, 3, "#4ade80");
+        return;
+      }
+      if (u.kind === "rune") return dot(u, 4, "#fde047");
+      if (u.team !== me?.team && ["hero", "creep", "neutral", "boss"].includes(u.kind) && !canSee(u, allies)) return;
       const color = u.team === 0 ? "#60a5fa" : u.team === 1 ? "#f87171" : "#c084fc";
       if (u.kind === "tower" || u.kind === "barracks" || u.kind === "crystal") {
         const s = u.kind === "crystal" ? 10 : 6;
@@ -53,7 +68,8 @@ export function createMinimap() {
       } else if (id === myId) dot(u, 5, "#facc15");
       else dot(u, u.kind === "hero" ? 4 : u.kind === "boss" ? 5 : 1.8, color);
     });
+    for (const p of pings) if (p.until > performance.now() && performance.now() % 500 < 320) dot(p, 7, "#fde047");
   };
 
-  return { update };
+  return { update, hovered: () => hover };
 }

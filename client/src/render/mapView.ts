@@ -5,7 +5,7 @@
  */
 
 import * as THREE from "three";
-import { BOSS_PITS, BUSHES, CAMPS, MAP, ROCKS, TREES, Team, lanePath } from "@moba/shared";
+import { BOSS_PITS, BUSHES, CAMPS, MAP, ROCKS, SPAWNS, TREES, Team, lanePath } from "@moba/shared";
 
 function laneStrip(points: { x: number; y: number }[], width: number, color: number, y = 1): THREE.Group {
   const group = new THREE.Group();
@@ -35,6 +35,29 @@ function scatter(geo: THREE.BufferGeometry, color: number, spots: [number, numbe
   return mesh;
 }
 
+/** Пятнистая трава, нарисованная кодом. */
+function grass() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "#3a6432";
+  g.fillRect(0, 0, 512, 512);
+  const colors = ["#32592c", "#447239", "#4d7d3c", "#2f5229"];
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = colors[i % colors.length];
+    g.globalAlpha = 0.55;
+    g.beginPath();
+    g.ellipse(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 7, 1 + Math.random() * 4, Math.random() * 3, 0, 7);
+    g.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(12, 12);
+  texture.anisotropy = 8;
+  return texture;
+}
+
 export function createMap() {
   const { width, height, riverWidth, riverAngle } = MAP;
   const group = new THREE.Group();
@@ -42,7 +65,7 @@ export function createMap() {
   // земля
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
-    new THREE.MeshStandardMaterial({ color: 0x2f4f2a, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: grass(), roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(width / 2, 0, height / 2);
@@ -103,6 +126,29 @@ export function createMap() {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(pit.x, 4, pit.y);
     group.add(ring);
+  }
+
+  // базы с фонтанами: площадка, светящиеся кольца, колонны с кристаллами
+  for (const team of [Team.Blue, Team.Red]) {
+    const { x, y } = SPAWNS[team];
+    const color = team === Team.Blue ? 0x38bdf8 : 0xfb5a5a;
+    const stone = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, roughness: 0.9, flatShading: true });
+    const light = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 });
+    const put = (geo: THREE.BufferGeometry, m: THREE.Material, px: number, h: number, pz: number) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(px, h, pz);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    put(new THREE.CylinderGeometry(560, 600, 8, 48), stone, x, 2, y);
+    for (const r of [540, 360, 170]) put(new THREE.TorusGeometry(r, 7, 8, 72), light, x, 8, y).rotation.x = Math.PI / 2;
+    put(new THREE.CylinderGeometry(110, 130, 14, 32), light, x, 8, y);
+    for (let i = 0; i < 8; i++) {
+      const px = x + Math.cos((i * Math.PI) / 4) * 450, pz = y + Math.sin((i * Math.PI) / 4) * 450;
+      put(new THREE.CylinderGeometry(22, 32, 130, 6), stone, px, 65, pz).castShadow = true;
+      put(new THREE.OctahedronGeometry(30), light, px, 170, pz);
+    }
   }
 
   return group;

@@ -4,8 +4,9 @@
  * Зависимости: @moba/shared, ../World, ./targeting.
  */
 
-import { applyArmor, statsOf, type Unit } from "@moba/shared";
+import { ITEMS, SHOT_SPEED, statsOf, type Unit } from "@moba/shared";
 import type { World } from "../World";
+import { after, hit } from "./delayed";
 import { canAttack, findTarget, gap } from "./targeting";
 
 function pickTarget(world: World, id: string, unit: Unit, range: number): string {
@@ -20,28 +21,28 @@ function pickTarget(world: World, id: string, unit: Unit, range: number): string
 }
 
 export function combatSystem(world: World, dt: number) {
-  const hits: [targetId: string, damage: number, killerTeam: number][] = [];
-
   for (const [id, unit] of world.state.units) {
     const stats = statsOf(unit.kind, unit.heroId);
     const cooldown = Math.max(0, (world.cooldowns.get(id) ?? 0) - dt);
     world.cooldowns.set(id, cooldown);
-    if (unit.hp <= 0 || stats.damage === 0) continue;
+    if (unit.hp <= 0 || stats.damage === 0 || unit.stun > 0) continue;
 
     unit.targetId = pickTarget(world, id, unit, stats.attackRange);
     if (!unit.targetId || cooldown > 0) continue;
 
-    const damage = stats.damage + (unit.bonusDamage ?? 0);
-    hits.push([unit.targetId, damage, unit.team]);
+    const items = (unit.inventory ?? "").split(",").map((i) => ITEMS.find((x) => x.id === i));
+    const sum = (key: "lifesteal" | "haste" | "crit") => items.reduce((n, i) => n + (i?.[key] ?? 0), 0);
+    const damage = (stats.damage + (unit.bonusDamage ?? 0)) * (Math.random() < sum("crit") ? 2 : 1) * (unit.buff > 0 ? 1.3 : 1) * (1 + 0.08 * unit.dragon) * (unit.t10 === 2 ? 1.2 : 1);
+    if (unit.kind === "hero") unit.hp = Math.min(unit.maxHp, unit.hp + damage * sum("lifesteal"));
+    // урон приходит с замахом (ближний бой) или когда долетит снаряд
+    const targetId = unit.targetId;
+    const target = world.state.units.get(targetId)!;
+    const team = unit.team;
+    const byHero = unit.kind === "hero";
+    const delay = stats.attackRange > 200 ? Math.hypot(target.x - unit.x, target.y - unit.y) / SHOT_SPEED : 0.25;
+    after(world, delay, () => hit(world, targetId, target, damage, team, byHero));
     unit.attackSeq = (unit.attackSeq + 1) % 256;
-    world.cooldowns.set(id, stats.cooldown);
+    world.cooldowns.set(id, stats.cooldown / (1 + sum("haste")));
   }
 
-  for (const [targetId, damage, killerTeam] of hits) {
-    const target = world.state.units.get(targetId);
-    if (!target || target.hp <= 0) continue;
-    const armor = statsOf(target.kind, target.heroId).armor + (target.bonusArmor ?? 0);
-    target.hp = Math.max(0, target.hp - applyArmor(damage, armor));
-    if (target.hp === 0) world.kill(targetId, target, killerTeam);
-  }
 }

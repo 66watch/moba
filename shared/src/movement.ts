@@ -43,6 +43,11 @@ export function stepMovement(
     const sign = tx * dx + ty * dy < 0 ? -1 : 1;
     next = pushOut({ x: pos.x + tx * sign * step, y: pos.y + ty * sign * step }, o);
   }
+  // скольжение не должно давать скорость выше обычной
+  const moved = Math.hypot(next.x - pos.x, next.y - pos.y);
+  if (moved > step) {
+    next = { x: pos.x + ((next.x - pos.x) / moved) * step, y: pos.y + ((next.y - pos.y) / moved) * step };
+  }
   return { ...next, arrived: false };
 }
 

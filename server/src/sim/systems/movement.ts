@@ -10,6 +10,7 @@ import type { World } from "../World";
 export function movementSystem(world: World, dt: number) {
   for (const [id, target] of world.moveTargets) {
     const unit = world.state.units.get(id);
+    if (unit?.stun) continue;
     if (!unit) continue;
     const speed = HEROES[unit.heroId as HeroId].moveSpeed + (unit.bonusMoveSpeed ?? 0);
     const next = stepMovement(unit, target, speed, dt, world.obstacles);
@@ -24,7 +25,7 @@ export function movementSystem(world: World, dt: number) {
       list.push({ x: u.x, y: u.y, radius: UNIT_RADIUS });
     }
   }
-  separate(list, 70);
+  separate(list.filter((u) => !("recall" in u && u.recall)), 40); // телепортирующихся не толкаем // меньше дальности ближнего боя
 
   let idx = 0;
   for (const u of world.state.units.values()) {

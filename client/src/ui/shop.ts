@@ -240,7 +240,7 @@ export function createShop(options: ShopOptions) {
 
   const toggleButton = document.createElement("button");
   toggleButton.className = "shop-toggle";
-  toggleButton.textContent = "Магазин (B)";
+  toggleButton.textContent = "Магазин (P)";
 
   const panel = document.createElement("div");
   panel.className = "shop-panel";
@@ -374,7 +374,7 @@ export function createShop(options: ShopOptions) {
     panel.style.display = isOpen ? "flex" : "none";
     toggleButton.textContent = isOpen
       ? "Закрыть магазин"
-      : "Магазин (B)";
+      : "Магазин (P)";
   }
 
   toggleButton.onclick = toggle;
@@ -382,7 +382,7 @@ export function createShop(options: ShopOptions) {
 
   function handleKeyDown(event: KeyboardEvent) {
     if (
-      event.code === "KeyB" &&
+      event.code === "KeyP" &&
       !event.repeat &&
       !(event.target instanceof HTMLInputElement) &&
       !(event.target instanceof HTMLTextAreaElement) &&
